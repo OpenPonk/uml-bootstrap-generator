@@ -32,6 +32,50 @@ OPUMLMetaGenTemplateTest >> newAnonymousTemplateSubclassFor: aTemplateClass with
 ]
 
 { #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testAssociationTemplate [
+
+	| associationClass association prefix classA classB endA endNil endB printed |
+	associationClass := self
+		                    newAnonymousTemplateSubclassFor: OPUMLMetaGenAssociationTemplate
+		                    withAccessors: #( #name #memberEnds #ownedEnds ).
+	prefix := 'an ' , associationClass name.
+	association := associationClass new
+		               memberEnds: #(  );
+		               ownedEnds: #(  );
+		               yourself.
+	printed := String streamContents: [ :stream | association generateprintOn: stream ].
+	self assert: printed equals: prefix , '(nil -> nil)'.
+
+	association name: ''.
+	printed := String streamContents: [ :stream | association generateprintOn: stream ].
+	self assert: printed equals: prefix , '(nil -> nil)'.
+
+	classA := OPUMLClass new
+		          name: 'Alpha';
+		          yourself.
+	classB := OPUMLClass new
+		          name: 'Beta';
+		          yourself.
+	endA := OPUMLMetaGenTestDouble new
+		        type: classA;
+		        yourself.
+	endNil := OPUMLMetaGenTestDouble new.
+	endB := OPUMLMetaGenTestDouble new
+		        type: classB;
+		        yourself.
+	association
+		name: 'links';
+		memberEnds: {
+				endA.
+				endNil };
+		ownedEnds: {
+				endA.
+				endB }.
+	printed := String streamContents: [ :stream | association generateprintOn: stream ].
+	self assert: printed equals: prefix , '(''links'': Class(''Alpha'') -> nil -> Class(''Beta''))'
+]
+
+{ #category : 'tests' }
 OPUMLMetaGenTemplateTest >> testClassifierTemplate [
 
 	| classifierClass root parentA parentB child singleChild genRoot genA genB genSingle classSlice |
@@ -101,6 +145,22 @@ OPUMLMetaGenTemplateTest >> testClassifierTemplate [
 ]
 
 { #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testCustomMethods [
+
+	self
+		assertCollection: (OPUMLMetaGenAssociationTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generateprintOn: ).
+	self
+		assertCollection: (OPUMLMetaGenGeneralizationTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generateprintOn: ).
+	self
+		assertCollection: (OPUMLMetaGenPropertyTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generateprintOn: ).
+	self assertEmpty: OPUMLMetaGenExtensionTemplate new customMethods.
+	self assertEmpty: OPUMLMetamodelGeneratorValuesTemplates new customMethods
+]
+
+{ #category : 'tests' }
 OPUMLMetaGenTemplateTest >> testExtensionEndTemplate [
 
 	| extensionEndClass extensionEnd |
@@ -117,9 +177,7 @@ OPUMLMetaGenTemplateTest >> testExtensionEndTemplate [
 OPUMLMetaGenTemplateTest >> testExtensionTemplate [
 
 	| extensionClass extensionEndClass ownedEnd metaclass metaclassEnd extension |
-	extensionClass := self
-		                  newAnonymousTemplateSubclassFor: OPUMLMetaGenExtensionTemplate
-		                  withAccessors: #( #ownedEnd #ownedEnds #memberEnds ).
+	extensionClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenExtensionTemplate withAccessors: #( #ownedEnd #memberEnds ).
 	extensionEndClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenExtensionEndTemplate withAccessors: #( #lowerValue ).
 	ownedEnd := extensionEndClass new.
 	metaclass := OPUMLMetaGenTestDouble new.
@@ -128,7 +186,6 @@ OPUMLMetaGenTemplateTest >> testExtensionTemplate [
 		                yourself.
 	extension := extensionClass new
 		             ownedEnd: ownedEnd;
-		             ownedEnds: { ownedEnd };
 		             memberEnds: {
 				             ownedEnd.
 				             metaclassEnd };
@@ -142,6 +199,31 @@ OPUMLMetaGenTemplateTest >> testExtensionTemplate [
 			 integerValue: 1;
 			 yourself).
 	self assert: extension isRequired description: 'Extension with lowerBound = 1 must be required'
+]
+
+{ #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testGeneralizationTemplate [
+
+	| generalizationClass generalization specificClass generalClass basePrefix printed |
+	generalizationClass := self
+		                       newAnonymousTemplateSubclassFor: OPUMLMetaGenGeneralizationTemplate
+		                       withAccessors: #( #specific #general ).
+	generalization := generalizationClass new.
+	basePrefix := String streamContents: [ :stream | generalization printOn: stream ].
+	printed := String streamContents: [ :stream | generalization generateprintOn: stream ].
+	self assert: printed equals: basePrefix , '(nil -> nil)'.
+
+	specificClass := OPUMLClass new
+		                 name: 'Sub';
+		                 yourself.
+	generalClass := OPUMLClass new
+		                name: 'Super';
+		                yourself.
+	generalization
+		specific: specificClass;
+		general: generalClass.
+	printed := String streamContents: [ :stream | generalization generateprintOn: stream ].
+	self assert: printed equals: basePrefix , '(Class(''Sub'') -> Class(''Super''))'
 ]
 
 { #category : 'tests' }
@@ -326,11 +408,43 @@ OPUMLMetaGenTemplateTest >> testPropertyTemplate [
 ]
 
 { #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testPropertyTemplatePrintOn [
+
+	| propertyClass property prefix typeClass printed |
+	propertyClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenPropertyTemplate withAccessors: #( #name #type ).
+	prefix := 'an ' , propertyClass name.
+	property := propertyClass new.
+	printed := String streamContents: [ :stream | property generateprintOn: stream ].
+	self assert: printed equals: prefix , '()'.
+
+	typeClass := OPUMLClass new
+		             name: 'Target';
+		             yourself.
+	property
+		name: '';
+		type: typeClass.
+	printed := String streamContents: [ :stream | property generateprintOn: stream ].
+	self assert: printed equals: prefix , '(Class(''Target''))'.
+
+	property
+		name: 'role';
+		type: nil.
+	printed := String streamContents: [ :stream | property generateprintOn: stream ].
+	self assert: printed equals: prefix , '(role)'.
+
+	property type: typeClass.
+	printed := String streamContents: [ :stream | property generateprintOn: stream ].
+	self assert: printed equals: prefix , '(role: Class(''Target''))'
+]
+
+{ #category : 'tests' }
 OPUMLMetaGenTemplateTest >> testSupportedClasses [
 
+	self assert: OPUMLMetaGenAssociationTemplate new supportedClasses equals: #( #Association ).
 	self assert: OPUMLMetaGenClassifierTemplate new supportedClasses equals: #( #Classifier ).
 	self assert: OPUMLMetaGenExtensionTemplate new supportedClasses equals: #( #Extension ).
 	self assert: OPUMLMetaGenExtensionEndTemplate new supportedClasses equals: #( #ExtensionEnd ).
+	self assert: OPUMLMetaGenGeneralizationTemplate new supportedClasses equals: #( #Generalization ).
 	self assert: OPUMLMetaGenMultiplicityElementTemplate new supportedClasses equals: #( #MultiplicityElement ).
 	self assert: OPUMLMetaGenPackageTemplate new supportedClasses equals: #( #Package ).
 	self assert: OPUMLMetaGenPropertyTemplate new supportedClasses equals: #( #Property ).

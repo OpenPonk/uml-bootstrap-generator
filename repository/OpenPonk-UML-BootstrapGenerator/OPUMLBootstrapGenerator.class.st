@@ -17,6 +17,14 @@ Class {
 	#tag : 'Bootstrap-Generator'
 }
 
+{ #category : 'instance creation' }
+OPUMLBootstrapGenerator class >> newDefault [
+
+	^ self new
+		  sourceXmi: self umlSpecs;
+		  yourself
+]
+
 { #category : 'utilities' }
 OPUMLBootstrapGenerator class >> umlSpecs [
 
@@ -48,6 +56,17 @@ OPUMLBootstrapGenerator >> attributesIn: aClassElement [
 	^ aClassElement containedItems select: [ :each | each xmiName = 'ownedAttribute' ]
 ]
 
+{ #category : 'generating' }
+OPUMLBootstrapGenerator >> buildClasses [
+
+	classes := Dictionary new.
+	self generatedPackages do: [ :each | self generateClassesInPackage: each ].
+	self generatedPackages do: [ :each | self generateAssociationsInPackage: each ].
+	self generateGeneralizations: (self collectGeneralizationsInPackages: self generatedPackages).
+	self reconcileSuperclassProtocols.
+	^ classes
+]
+
 { #category : 'changes' }
 OPUMLBootstrapGenerator >> changes [
 	| changeSet |
@@ -69,6 +88,12 @@ OPUMLBootstrapGenerator >> classPrefix [
 { #category : 'accessing' }
 OPUMLBootstrapGenerator >> classPrefix: aString [
 	classPrefix := aString
+]
+
+{ #category : 'accessing' }
+OPUMLBootstrapGenerator >> classes [
+
+	^ classes
 ]
 
 { #category : 'selecting' }
@@ -236,12 +261,9 @@ OPUMLBootstrapGenerator >> generalizationsIn: aClassElement [
 
 { #category : 'generating' }
 OPUMLBootstrapGenerator >> generateAll [
-	classes := Dictionary new.
+
 	self createTargetPackage.
-	self generatedPackages do: [ :each | self generateClassesInPackage: each ].
-	self generatedPackages do: [ :each | self generateAssociationsInPackage: each ].
-	self
-		generateGeneralizations: (self collectGeneralizationsInPackages: self generatedPackages).
+	self buildClasses.
 	^ self changes
 ]
 
@@ -253,17 +275,12 @@ OPUMLBootstrapGenerator >> generateAssociationsInPackage: aPackageElement [
 { #category : 'generating' }
 OPUMLBootstrapGenerator >> generateClassesInPackage: aPackageElement [
 
-	self packageName asPackage ensureTag: aPackageElement nameValue.
 	(self classesIn: aPackageElement)
-		select: [ :clsElement |
-		self requiredClasses includes: clsElement nameValue ]
+		select: [ :clsElement | self requiredClasses includes: clsElement nameValue ]
 		thenDo: [ :clsElement |
-			| cls |
-			cls := self
-				       createClassFrom: clsElement
-				       in: aPackageElement nameValue.
-			(self attributesIn: clsElement) do: [ :attribElement |
-				self createAccessorsFrom: attribElement in: cls ] ]
+				| cls |
+				cls := self createClassFrom: clsElement in: aPackageElement nameValue.
+				(self attributesIn: clsElement) do: [ :attribElement | self createAccessorsFrom: attribElement in: cls ] ]
 ]
 
 { #category : 'generating' }
@@ -287,9 +304,10 @@ OPUMLBootstrapGenerator >> generatedPackages [
 
 { #category : 'initialization' }
 OPUMLBootstrapGenerator >> initialize [
+
 	super initialize.
-	classPrefix := 'OPUML'.
-	packageName := 'OP-UML'.
+	classPrefix := 'BootUML'.
+	packageName := 'OpenPonk-UML-Bootstrap'.
 	rootClassName := 'OPUMLBootstrapObject'.
 	classes := Dictionary new
 ]
@@ -320,6 +338,15 @@ OPUMLBootstrapGenerator >> packageName: aString [
 OPUMLBootstrapGenerator >> packagesIn: anXmi [
 	^ (anXmi elementNamed: 'Package') containedItems
 		select: [ :each | each xmiName = 'packagedElement' and: [ each xmiType = 'uml:Package' ] ]
+]
+
+{ #category : 'generating' }
+OPUMLBootstrapGenerator >> reconcileSuperclassProtocols [
+
+	classes valuesDo: [ :cbClass |
+			self class environment at: cbClass parent asSymbol ifPresent: [ :liveSuperclass |
+					cbClass selectors with: cbClass methods do: [ :selector :method |
+						(liveSuperclass lookupSelector: selector) ifNotNil: [ :superMethod | method protocolName: superMethod protocolName asString ] ] ] ]
 ]
 
 { #category : 'accessing' }

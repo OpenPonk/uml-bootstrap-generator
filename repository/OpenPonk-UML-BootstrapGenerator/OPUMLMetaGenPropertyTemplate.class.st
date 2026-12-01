@@ -13,6 +13,18 @@ Class {
 	#tag : 'Templates'
 }
 
+{ #category : 'printing' }
+OPUMLMetaGenPropertyTemplate >> generateprintOn: aStream [
+
+	aStream << 'an ' << self class name << '('.
+	self name ifNotNil: [ :existingName |
+			existingName ifNotEmpty: [
+					aStream << existingName.
+					self type ifNotNil: [ aStream << ': ' ] ] ].
+	self type ifNotNil: [ :type | type printAsClassifierNameOn: aStream ].
+	aStream << ')'
+]
+
 { #category : 'implementation' }
 OPUMLMetaGenPropertyTemplate >> isComposite [
 	^ self aggregation = '%AggregationKind%' composite

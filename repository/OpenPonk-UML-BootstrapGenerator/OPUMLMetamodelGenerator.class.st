@@ -35,7 +35,7 @@ OPUMLMetamodelGenerator class >> newDefault [
 	generator := self new.
 	generator sourceModel: model.
 	generator classPrefix: 'OPUML'.
-	generator packageName: 'OP-UML-Metamodel'.
+	generator packageName: 'OpenPonk-UML-Metamodel'.
 	^ generator
 ]
 
@@ -60,38 +60,43 @@ OPUMLMetamodelGenerator class >> umlBootstrapModel [
 
 { #category : 'generating - methods' }
 OPUMLMetamodelGenerator >> addAccessingDelegationMethodsFrom: aClassModel to: aClass [
-	| redefinedNames |
-	redefinedNames := Set new.
-	aClassModel ownedAttribute
-		ifNotNil: [ :attrs | 
-			attrs
-				select: [ :attr | attr redefinedProperty isNotNil ]
-				thenDo: [ :attr | 
-					redefinedNames
-						addAll: (attr redefinedProperty collect: [ :prop | self attributeNameFor: prop ]) ] ].
-	(self allSuperclassesOf: aClassModel)
-		do: [ :superClassModel | 
-			| superClass methods |
-			superClass := classes at: superClassModel name.
-			methods := (superClass methods select: [ :method | method protocolName = 'accessing' ])
-				reject: [ :method | 
-					(redefinedNames includes: method selector)
-						or: [ redefinedNames includes: (method selector withoutSuffix: ':') asSymbol ] ].
-			methods
-				do: [ :method | 
-					| delegateMethod node |
-					node := OCParser parseMethod: method source lines first.
-					delegateMethod := node numArgs = 0
-						ifTrue: [ CBMethod new
-								getter: node selector
-									delegateFrom: '(sharedGeneralizations at: #' , (superClass name withoutPrefix: self classPrefix) , ')';
-								protocolName: 'accessing - ' , (superClass name withoutPrefix: self classPrefix) ]
-						ifFalse: [ CBMethod new
-								setter: (node selector withoutSuffix: ':')
-									argument: ((node argumentNames first withoutPrefix: 'a') withoutPrefix: 'n')
-									delegateTo: '(sharedGeneralizations at: #' , (superClass name withoutPrefix: self classPrefix) , ')';
-								protocolName: 'accessing - ' , (superClass name withoutPrefix: self classPrefix) ].
-					aClass addMethod: delegateMethod ] ]
+
+	| ownAttributeNames |
+	ownAttributeNames := aClassModel ownedAttribute
+		                     ifNil: [ Set new ]
+		                     ifNotNil: [ :attrs | attrs collect: [ :attr | (self attributeNameFor: attr) asSymbol ] as: Set ].
+	(self allSuperclassesOf: aClassModel) do: [ :superClassModel |
+		self addAccessingDelegationMethodsFromSuperclass: (classes at: superClassModel name) to: aClass excluding: ownAttributeNames ]
+]
+
+{ #category : 'generating - methods' }
+OPUMLMetamodelGenerator >> addAccessingDelegationMethodsFromSuperclass: aSuperClass to: aClass excluding: ownAttributeNames [
+
+	| superClassShortName delegateTarget protocolName |
+	superClassShortName := aSuperClass name withoutPrefix: self classPrefix.
+	delegateTarget := String streamContents: [ :stream |
+			                  stream << '(sharedGeneralizations at: #'.
+			                  stream << superClassShortName.
+			                  stream << ')' ].
+	protocolName := 'accessing - ' , superClassShortName.
+	aSuperClass selectors with: aSuperClass methods do: [ :selector :method |
+			(method protocolName = 'accessing' and: [
+				 (ownAttributeNames includes: selector) not and: [ (ownAttributeNames includes: (selector withoutSuffix: ':') asSymbol) not ] ])
+				ifTrue: [
+						| delegateMethod node |
+						node := OCParser parseMethod: method source lines first.
+						delegateMethod := node numArgs = 0
+							                  ifTrue: [
+									                  CBMethod new
+										                  getter: node selector delegateFrom: delegateTarget;
+										                  protocolName: protocolName ]
+							                  ifFalse: [
+									                  CBMethod new
+										                  setter: (node selector withoutSuffix: ':')
+										                  argument: ((node argumentNames first withoutPrefix: 'a') withoutPrefix: 'n')
+										                  delegateTo: delegateTarget;
+										                  protocolName: protocolName ].
+						aClass addMethod: delegateMethod ] ]
 ]
 
 { #category : 'generating - attributes' }
@@ -329,6 +334,18 @@ OPUMLMetamodelGenerator >> addStubOperation: anOperationModel to: aClass [
 		classified: 'operations - stubs'
 ]
 
+{ #category : 'generating' }
+OPUMLMetamodelGenerator >> addTemplateCustomMethods [
+
+	self templateClasses do: [ :cls |
+			| template customMethods |
+			template := cls new.
+			customMethods := template customMethods.
+			customMethods ifNotEmpty: [
+					template supportedClasses do: [ :name |
+						classes at: name ifPresent: [ :cbClass | customMethods do: [ :method | cbClass addMethod: (self cbMethodFrom: method) ] ] ] ] ]
+]
+
 { #category : 'retrieving' }
 OPUMLMetamodelGenerator >> allClassesInModel [
 	^ self sourceModel packagedElement
@@ -366,17 +383,29 @@ OPUMLMetamodelGenerator >> attributeNameFor: anAttributeModel [
 	^ name
 ]
 
+{ #category : 'generating' }
+OPUMLMetamodelGenerator >> buildClasses [
+
+	classes := Dictionary new.
+	self loadTemplateMethods.
+	self createElementMeta.
+	self generateAllEnums.
+	self generateAllClasses.
+	self generateAllDelegationMethods.
+	self addTemplateCustomMethods.
+	self reconcileSuperclassProtocols.
+	^ classes
+]
+
 { #category : 'generating - meta' }
 OPUMLMetamodelGenerator >> cbMethodFrom: aMethod [
 
 	| generatePrefix sourceCode |
 	generatePrefix := 'generate'.
 	sourceCode := aMethod sourceCode.
-	(sourceCode beginsWith: generatePrefix) ifTrue: [
-		sourceCode := sourceCode allButFirst: generatePrefix size ].
-
+	(sourceCode beginsWith: generatePrefix) ifTrue: [ sourceCode := sourceCode allButFirst: generatePrefix size ].
 	^ CBMethod new
-		  source: sourceCode;
+		  source: (self prefixClassNamesInText: sourceCode);
 		  protocolName: aMethod protocolName
 ]
 
@@ -422,15 +451,33 @@ OPUMLMetamodelGenerator >> commentIn: anElement [
 
 { #category : 'generating - classes' }
 OPUMLMetamodelGenerator >> createClassFrom: aClassModel in: aCategoryName [
+
 	| cls |
+	(self isDeprecatedModelAlias: aClassModel) ifTrue: [ ^ self createDeprecatedModelAliasFrom: aClassModel in: aCategoryName ].
 	cls := self ensureCreateClass: aClassModel name in: aCategoryName.
-	aClassModel ownedAttribute
-		ifNotNil: [ :attrib | attrib do: [ :each | self addAttribute: each to: cls ] ].
-	aClassModel ownedOperation
-		ifNotNil: [ :ops | ops do: [ :each | self addOperation: each to: cls ] ].
-	"	aClassModel ownedRule do: [ :each | self addRule: each to: cls ]."
+	aClassModel ownedAttribute ifNotNil: [ :attrib | attrib do: [ :each | self addAttribute: each to: cls ] ].
+	aClassModel ownedOperation ifNotNil: [ :ops | ops do: [ :each | self addOperation: each to: cls ] ].
 	self addGeneralizationsFrom: aClassModel to: cls.
 	self addCommentFrom: aClassModel to: cls.
+	^ cls
+]
+
+{ #category : 'generating - classes' }
+OPUMLMetamodelGenerator >> createDeprecatedModelAliasFrom: aClassModel in: aCategoryName [
+
+	| cls |
+	cls := self ensureCreateClass: aClassModel name in: aCategoryName.
+	self addCommentFrom: aClassModel to: cls.
+	cls
+		compileMeta: 'isDeprecated
+
+	^ true'
+		classified: 'testing'.
+	cls
+		compileMeta: ('new
+
+	^ <1s> new' expandMacrosWith: (self classNameFor: 'Package'))
+		classified: 'instance creation'.
 	^ cls
 ]
 
@@ -516,23 +563,20 @@ OPUMLMetamodelGenerator >> defaultValues [
 
 { #category : 'generating - classes' }
 OPUMLMetamodelGenerator >> ensureCreateClass: aName in: aTagName [
-	^ classes
-		at: aName
-		ifAbsentPut: [ CBClass
-				name: (self classNameFor: aName)
-				parent: (self parentFor: aName)
-				package: self packageName , '-' , aTagName ]
+
+	^ classes at: aName ifAbsentPut: [
+			  CBClass
+				  name: (self classNameFor: aName)
+				  parent: (self parentFor: aName)
+				  package: self packageName
+				  tag: aTagName ]
 ]
 
 { #category : 'generating' }
 OPUMLMetamodelGenerator >> generateAll [
-	classes := Dictionary new.
-	self loadTemplateMethods.
+
 	self createTargetPackage.
-	self createElementMeta.
-	self generateAllEnums.
-	self generateAllClasses.
-	self generateAllDelegationMethods.
+	self buildClasses.
 	^ self changes
 ]
 
@@ -547,8 +591,10 @@ OPUMLMetamodelGenerator >> generateAllClasses [
 
 { #category : 'generating' }
 OPUMLMetamodelGenerator >> generateAllDelegationMethods [
+
 	self allClassesInModel
-		do: [ :each | self addDelegationMethodsFrom: each to: (classes at: each name) ]
+		reject: [ :each | self isDeprecatedModelAlias: each ]
+		thenDo: [ :each | self addDelegationMethodsFrom: each to: (classes at: each name) ]
 ]
 
 { #category : 'generating' }
@@ -560,10 +606,30 @@ OPUMLMetamodelGenerator >> generateAllEnums [
 				thenDo: [ :each | self createEnumFrom: each in: pkg name ] ]
 ]
 
+{ #category : 'generating' }
+OPUMLMetamodelGenerator >> inheritedProtocolFor: aSelector startingAtClassNamed: aClassName in: classEntriesByName [
+
+	classEntriesByName
+		at: aClassName
+		ifPresent: [ :entry |
+				entry value at: aSelector ifPresent: [ :method | ^ method protocolName ].
+				^ self inheritedProtocolFor: aSelector startingAtClassNamed: entry key in: classEntriesByName ]
+		ifAbsent: [
+				| liveSuperclass |
+				liveSuperclass := self class environment at: aClassName ifAbsent: [ ^ nil ].
+				^ (liveSuperclass lookupSelector: aSelector) ifNotNil: [ :method | method protocolName asString ] ]
+]
+
 { #category : 'initialization' }
 OPUMLMetamodelGenerator >> initialize [
 	super initialize.
 	classes := Dictionary new
+]
+
+{ #category : 'testing' }
+OPUMLMetamodelGenerator >> isDeprecatedModelAlias: aClassModel [
+
+	^ aClassModel name = 'Model'
 ]
 
 { #category : 'testing' }
@@ -578,23 +644,17 @@ OPUMLMetamodelGenerator >> isLiteralSpecification: anElement [
 
 { #category : 'generating' }
 OPUMLMetamodelGenerator >> loadTemplateMethods [
-	| templateClasses allClasses |
-	templateClasses := OPUMLMetamodelGeneratorTemplates allSubclasses
-		copyWithout: OPUMLMetaGenTemplate.
-	allClasses := (sourceModel packagedElement
-		flatCollect: #packagedElement)
-		select: [ :each | each isKindOf: BootUMLClass ].
-	templateClasses
-		do: [ :cls | 
-			| supported template |
+
+	| allClasses |
+	allClasses := self allClassesInModel.
+	self templateClasses do: [ :cls |
+			| template |
 			template := cls new.
-			supported := template supportedClasses.
-			supported
-				do: [ :name | 
+			template supportedClasses do: [ :name |
 					| classModel |
 					classModel := allClasses detect: [ :each | each name = name ].
-					classModel ownedOperation
-						do: [ :op | op method: (template methodsFor: op inClassNamed: name) ] ] ]
+					classModel ownedOperation ifNotNil: [ :operations |
+						operations do: [ :op | (template methodsFor: op inClassNamed: name) ifNotEmpty: [ :methods | op method: methods ] ] ] ] ]
 ]
 
 { #category : 'generating - meta' }
@@ -631,11 +691,11 @@ OPUMLMetamodelGenerator >> packageName: anObject [
 
 { #category : 'retrieving' }
 OPUMLMetamodelGenerator >> parentFor: aClassName [
-	aClassName = 'MetaElement'
-		ifTrue: [ ^ 'Object' ].
-	aClassName = 'Element'
-		ifTrue: [ ^ self classPrefix , 'MetaElement' ].
-	^ self classPrefix , 'Element'
+
+	aClassName = 'MetaElement' ifTrue: [ ^ 'Object' ].
+	aClassName = 'Element' ifTrue: [ ^ self classNameFor: 'MetaElement' ].
+	aClassName = 'Model' ifTrue: [ ^ self classNameFor: 'Package' ].
+	^ self classNameFor: 'Element'
 ]
 
 { #category : 'generating - operations' }
@@ -643,6 +703,22 @@ OPUMLMetamodelGenerator >> prefixClassNamesInText: aString [
 	^ aString
 		copyWithRegex: '''%\w+%'''
 		matchesTranslatedUsing: [ :each | self classPrefix , (each copyFrom: 3 to: each size - 2) ]
+]
+
+{ #category : 'generating' }
+OPUMLMetamodelGenerator >> reconcileSuperclassProtocols [
+
+	| classEntriesByName |
+	classEntriesByName := Dictionary new.
+	classes valuesDo: [ :cbClass |
+			| methodMap |
+			methodMap := Dictionary new.
+			cbClass selectors with: cbClass methods do: [ :selector :method | methodMap at: selector put: method ].
+			classEntriesByName at: cbClass name asSymbol put: cbClass parent asSymbol -> methodMap ].
+	classes valuesDo: [ :cbClass |
+			cbClass selectors with: cbClass methods do: [ :selector :method |
+					(self inheritedProtocolFor: selector startingAtClassNamed: cbClass parent asSymbol in: classEntriesByName) ifNotNil: [
+						:protocol | method protocolName: protocol ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -672,4 +748,10 @@ OPUMLMetamodelGenerator >> superclassLayersOf: aClassModel [
 			layers add: layer asArray.
 			subclasses := layer ].
 	^ layers reversed asArray
+]
+
+{ #category : 'generating' }
+OPUMLMetamodelGenerator >> templateClasses [
+
+	^ OPUMLMetamodelGeneratorTemplates allSubclasses copyWithout: OPUMLMetaGenTemplate
 ]

@@ -494,6 +494,19 @@ OPUMLMetamodelGeneratorTest >> testAddOperationsDelegationMethods [
 	^ (sharedGeneralizations at: #ValueSpecification) stringValue'
 ]
 
+{ #category : 'tests - generating - classes' }
+OPUMLMetamodelGeneratorTest >> testAddTemplateCustomMethods [
+
+	| associationClass generalizationClass propertyClass |
+	associationClass := generator ensureCreateClass: 'Association' in: 'StructuredClassifiers'.
+	generalizationClass := generator ensureCreateClass: 'Generalization' in: 'Classification'.
+	propertyClass := generator ensureCreateClass: 'Property' in: 'Classification'.
+	generator addTemplateCustomMethods.
+	self assert: (associationClass methodNamed: #printOn:) protocolName equals: 'printing'.
+	self assert: (generalizationClass methodNamed: #printOn:) protocolName equals: 'printing'.
+	self assert: (propertyClass methodNamed: #printOn:) protocolName equals: 'printing'
+]
+
 { #category : 'tests - retrieving' }
 OPUMLMetamodelGeneratorTest >> testAllSuperclasses [
 	| class |
@@ -555,6 +568,30 @@ OPUMLMetamodelGeneratorTest >> testCreateClass [
 	classModel := BootUMLClass new name: 'Simple'.
 	class := generator createClassFrom: classModel in: 'Tag'.
 	self assert: class name equals: 'MBUTSimple'
+]
+
+{ #category : 'tests - generating - classes' }
+OPUMLMetamodelGeneratorTest >> testCreateDeprecatedModelAlias [
+
+	| classModel cls isDeprecatedMethod newMethod |
+	classModel := self findClass: 'Model'.
+	cls := generator createClassFrom: classModel in: 'Packages'.
+	self assert: cls name equals: 'MBUTModel'.
+	self assert: cls parent equals: 'MBUTPackage'.
+	self assert: cls packageName equals: 'Generated-UMLMetamodelTest'.
+	self assert: cls tag equals: 'Packages'.
+	self assertEmpty: cls instanceVariables.
+	self assertEmpty: cls methods.
+	self denyEmpty: cls comment.
+	self assertCollection: (cls metaMethods collect: #selector) hasSameElements: #( #isDeprecated #new ).
+	isDeprecatedMethod := cls metaMethods detect: [ :each | each selector = #isDeprecated ].
+	self assert: isDeprecatedMethod protocolName equals: 'testing'.
+	self assertMethod: isDeprecatedMethod source equals: 'isDeprecated
+	^ true'.
+	newMethod := cls metaMethods detect: [ :each | each selector = #new ].
+	self assert: newMethod protocolName equals: 'instance creation'.
+	self assertMethod: newMethod source equals: 'new
+	^ MBUTPackage new'
 ]
 
 { #category : 'tests - meta' }
@@ -766,7 +803,9 @@ OPUMLMetamodelGeneratorTest >> testEnsureCreateClass [
 	| result1 result2 |
 	result1 := generator ensureCreateClass: 'GeneratedClassXXX' in: 'Generated-Package'.
 	self assert: result1 name equals: 'MBUTGeneratedClassXXX'.
-	self assert: result1 packageName equals: 'Generated-UMLMetamodelTest-Generated-Package'.
+	self assert: result1 packageName equals: 'Generated-UMLMetamodelTest'.
+	self assert: result1 tag equals: 'Generated-Package'.
+	self assert: result1 categoryName equals: 'Generated-UMLMetamodelTest-Generated-Package'.
 	self assert: result1 parent equals: 'MBUTElement'.
 	result2 := generator ensureCreateClass: 'GeneratedClassXXX' in: 'Generated-Package'.
 	self assert: result1 identicalTo: result2
@@ -834,6 +873,20 @@ OPUMLMetamodelGeneratorTest >> testIsMultivalued [
 		description: '1..2'
 ]
 
+{ #category : 'tests - generating - generalizations' }
+OPUMLMetamodelGeneratorTest >> testKeepDelegationMethodsForDifferentSelectorRedefined [
+
+	| extensionClass extensionModel methods |
+	extensionClass := CBClass new.
+	extensionModel := self findClass: 'Extension'.
+	(generator allSuperclassesOf: extensionModel) do: [ :each | generator createClassFrom: each in: 'Somewhere' ].
+	generator addDelegationMethodsFrom: extensionModel to: extensionClass.
+	methods := extensionClass methods collect: [ :each | each selector -> each protocolName ].
+	self assertCollection: methods includesAll: {
+			('ownedEnds' -> 'accessing - Association').
+			('ownedEnds:' -> 'accessing - Association') }
+]
+
 { #category : 'tests - testing' }
 OPUMLMetamodelGeneratorTest >> testLiteralSpecification [
 
@@ -881,7 +934,7 @@ OPUMLMetamodelGeneratorTest >> testNewDefault [
 	| defaultGenerator |
 	defaultGenerator := OPUMLMetamodelGenerator newDefault.
 	self assert: defaultGenerator classPrefix equals: 'OPUML'.
-	self assert: defaultGenerator packageName equals: 'OP-UML-Metamodel'.
+	self assert: defaultGenerator packageName equals: 'OpenPonk-UML-Metamodel'.
 	self assert: defaultGenerator sourceModel identicalTo: OPUMLMetamodelGenerator umlBootstrapModel
 ]
 
@@ -908,8 +961,10 @@ OPUMLMetamodelGeneratorTest >> testOperationName [
 
 { #category : 'tests - retrieving' }
 OPUMLMetamodelGeneratorTest >> testParent [
+
 	self assert: (generator parentFor: 'MetaElement') equals: 'Object'.
 	self assert: (generator parentFor: 'Element') equals: 'MBUTMetaElement'.
+	self assert: (generator parentFor: 'Model') equals: 'MBUTPackage'.
 	self assert: (generator parentFor: 'Port') equals: 'MBUTElement'
 ]
 
@@ -925,6 +980,27 @@ OPUMLMetamodelGeneratorTest >> testPrefixClassNames [
 	self
 		assert: (generator prefixClassNamesInText: '^ self aggregation = ''%AggregationKind%'' composite')
 		equals: '^ self aggregation = MBUTAggregationKind composite'
+]
+
+{ #category : 'tests - generating - classes' }
+OPUMLMetamodelGeneratorTest >> testReconcileSuperclassProtocols [
+
+	| unknownClass |
+	generator buildClasses.
+	self assert: ((generator classes at: 'LiteralInteger') methodNamed: #value) protocolName equals: 'evaluating'.
+	self assert: ((generator classes at: 'Port') methodNamed: #isBehavior) protocolName equals: 'testing'.
+	self assert: ((generator classes at: 'Parameter') methodNamed: #isStream) protocolName equals: 'testing'.
+	self assert: ((generator classes at: 'VisibilityKind') methodNamed: #package) protocolName equals: 'accessing - Type'.
+	self assert: ((generator classes at: 'Class') methodNamed: #isActive) protocolName equals: 'accessing'.
+	unknownClass := CBClass
+		                name: 'MBUTUnknownParentSample'
+		                parent: 'NonExistentExternalSuperclass'
+		                package: generator packageName
+		                tag: 'Tests'.
+	unknownClass addMethod: (CBMethod new getter: 'value').
+	generator classes at: 'UnknownParentSample' put: unknownClass.
+	generator reconcileSuperclassProtocols.
+	self assert: (unknownClass methodNamed: #value) protocolName equals: 'accessing'
 ]
 
 { #category : 'tests - retrieving' }

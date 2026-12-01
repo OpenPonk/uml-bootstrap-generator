@@ -112,6 +112,11 @@ OPUMLBootstrapGeneratorTest >> testCreateDelegationMethods [
 { #category : 'tests - initialization' }
 OPUMLBootstrapGeneratorTest >> testDefaultConfiguration [
 
+	| defaultGenerator |
+	defaultGenerator := OPUMLBootstrapGenerator new.
+	self assert: defaultGenerator classPrefix equals: 'BootUML'.
+	self assert: defaultGenerator packageName equals: 'OpenPonk-UML-Bootstrap'.
+	self assert: defaultGenerator rootClassName equals: 'OPUMLBootstrapObject'.
 	self assert: generator classPrefix equals: 'BUT'.
 	self assert: generator packageName equals: 'Generated-UMLBootstrapTest'.
 	self assert: generator rootClassName equals: 'OPUMLBootstrapObject'.
@@ -153,6 +158,31 @@ OPUMLBootstrapGeneratorTest >> testGenerateAll [
 	| result |
 	result := generator generateAll.
 	self denyEmpty: result
+]
+
+{ #category : 'tests - generating' }
+OPUMLBootstrapGeneratorTest >> testNewDefaultAndBuildClasses [
+
+	| defaultGenerator |
+	defaultGenerator := OPUMLBootstrapGenerator newDefault.
+	self assert: defaultGenerator classPrefix equals: 'BootUML'.
+	self assert: defaultGenerator packageName equals: 'OpenPonk-UML-Bootstrap'.
+	self assert: defaultGenerator sourceXmi identicalTo: OPUMLBootstrapGenerator umlSpecs.
+	defaultGenerator buildClasses.
+	self assert: defaultGenerator classes size equals: 44.
+	self assert: ((defaultGenerator classes at: 'LiteralInteger') methodNamed: #value) protocolName equals: 'evaluating'.
+	self assert: ((defaultGenerator classes at: 'Parameter') methodNamed: #isStream) protocolName equals: 'testing'
+]
+
+{ #category : 'tests - generating' }
+OPUMLBootstrapGeneratorTest >> testReconcileSuperclassProtocolsIgnoresUnknownParent [
+
+	| cls |
+	generator rootClassName: 'UnknownBootstrapSuperclass'.
+	cls := generator ensureCreateClass: 'Sample' in: 'Values'.
+	cls addMethod: (CBMethod new getter: 'value').
+	generator reconcileSuperclassProtocols.
+	self assert: (cls methodNamed: #value) protocolName equals: 'accessing'
 ]
 
 { #category : 'tests - generating' }

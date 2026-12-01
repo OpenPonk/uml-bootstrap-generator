@@ -21,5 +21,6 @@ OPUMLMetaGenExtensionTemplate >> metaclass [
 
 { #category : 'implementation' }
 OPUMLMetaGenExtensionTemplate >> metaclassEnd [
-	^ (self memberEnds reject: [ :each | self ownedEnds includes: each ]) anyOne
+
+	^ self memberEnds detect: [ :each | each ~= self ownedEnd ]
 ]

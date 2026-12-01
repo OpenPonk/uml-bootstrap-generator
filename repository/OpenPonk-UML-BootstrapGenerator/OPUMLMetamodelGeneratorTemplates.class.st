@@ -9,6 +9,12 @@ Class {
 	#tag : 'Templates'
 }
 
+{ #category : 'accessing' }
+OPUMLMetamodelGeneratorTemplates >> customMethods [
+
+	^ #(  )
+]
+
 { #category : 'structure accessing' }
 OPUMLMetamodelGeneratorTemplates >> methodBehaviorFor: anOperation from: aDictionaryOfSources [
 	(aDictionaryOfSources includesKey: anOperation name)

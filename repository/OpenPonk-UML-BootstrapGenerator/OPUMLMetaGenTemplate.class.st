@@ -10,6 +10,12 @@ Class {
 }
 
 { #category : 'accessing' }
+OPUMLMetaGenTemplate >> customMethods [
+
+	^ self class localMethods select: [ :method | method selector beginsWith: 'generate' ]
+]
+
+{ #category : 'accessing' }
 OPUMLMetaGenTemplate >> implementedMethods [
 	^ (self class methodsInProtocol: #implementation)
 		collect: [ :method | 
