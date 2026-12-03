@@ -451,6 +451,22 @@ OPUMLProfileGeneratorTest >> testAddOperationsDelegationMethodsWithRedefinition 
 	self assertAllMethodsParseIn: childCls
 ]
 
+{ #category : 'tests - retrieving' }
+OPUMLProfileGeneratorTest >> testAllClassesInModelUsesRealProfileOwnedStereotypes [
+
+	| profile stereotype enumeration classElement |
+	profile := OPUMLProfile new name: 'RealProfile'.
+	stereotype := OPUMLStereotype new name: 'CustomTag'.
+	enumeration := OPUMLEnumeration new name: 'StatusKind'.
+	classElement := OPUMLClass new name: 'Helper'.
+	profile packagedElements
+		add: stereotype;
+		add: enumeration;
+		add: classElement.
+	generator sourceModel: profile.
+	self assert: generator allClassesInModel equals: { stereotype }
+]
+
 { #category : 'tests - utilities' }
 OPUMLProfileGeneratorTest >> testAsPluralAndNamingHelpers [
 

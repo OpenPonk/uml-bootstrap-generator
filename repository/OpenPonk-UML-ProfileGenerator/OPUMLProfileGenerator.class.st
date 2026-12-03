@@ -193,7 +193,8 @@ OPUMLProfileGenerator >> addStubOperation: anOperationModel to: aClass [
 
 { #category : 'retrieving' }
 OPUMLProfileGenerator >> allClassesInModel [
-	^ self sourceModel packagedElements select: [ :each | each oclIsKindOf: #Stereotype ]
+
+	^ self sourceModel ownedStereotypes
 ]
 
 { #category : 'retrieving' }

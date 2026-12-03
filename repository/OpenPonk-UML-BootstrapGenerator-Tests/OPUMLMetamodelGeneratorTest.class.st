@@ -822,9 +822,9 @@ OPUMLMetamodelGeneratorTest >> testBuildClassesDerivedUnionsSubsetSelectorsAndFu
 	self assertMethod: (propertyClass methodNamed: #featuringClassifier) source equals: 'featuringClassifier
 	"The Classifiers that have this Feature as a feature."
 	self == self identity ifFalse: [ ^ self identity featuringClassifier ].
-	self datatype ifNotNil: [ :value | ^ value ].
-	self interface ifNotNil: [ :value | ^ value ].
-	self owningAssociation ifNotNil: [ :value | ^ value ].
+	self datatype ifNotNil: [ :eachElement | ^ eachElement ].
+	self interface ifNotNil: [ :eachElement | ^ eachElement ].
+	self owningAssociation ifNotNil: [ :eachElement | ^ eachElement ].
 	^ self owningClass'.
 	self assert: (extensionClass selectors includes: #ownedEnd) description: 'Extension must define ownedEnd'.
 	self assert: (extensionClass selectors includes: #ownedEnds) description: 'Extension must keep delegated ownedEnds'.
@@ -832,7 +832,7 @@ OPUMLMetamodelGeneratorTest >> testBuildClassesDerivedUnionsSubsetSelectorsAndFu
 	self assertMethod: (extensionClass methodNamed: #features) source equals: 'features
 	"Specifies each Feature directly defined in the classifier. Note that there may be members of the Classifier that are of the type Feature but are not included, e.g., inherited features."
 	self == self identity ifFalse: [ ^ self identity features ].
-	^ self ownedEnd ifNil: [ #(  ) ] ifNotNil: [ :value | { value } ]'.
+	^ self ownedEnd ifNil: [ #(  ) ] ifNotNil: [ :eachElement | { eachElement } ]'.
 
 	self assertMethod: (operationClass methodNamed: #subsetSelectorsFor:) source equals: 'subsetSelectorsFor: aSlotSelector
 	aSlotSelector == #ownedRules ifTrue: [ ^ #( #bodyCondition: #postconditions #preconditions ) ].

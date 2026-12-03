@@ -297,6 +297,12 @@ OPUMLProfileTestElement >> ownedOperations: aCollection [
 ]
 
 { #category : 'accessing' }
+OPUMLProfileTestElement >> ownedStereotypes [
+
+	^ (self packagedElements select: [ :each | each oclIsKindOf: #Stereotype ]) asArray
+]
+
+{ #category : 'accessing' }
 OPUMLProfileTestElement >> packagedElements [
 
 	^ packagedElements ifNil: [ packagedElements := OrderedCollection new ]

@@ -872,7 +872,7 @@ OPUMLMetamodelGenerator >> derivedUnionMethodSourceFor: aDerivedUnion selector: 
 			  stream cr.
 			  (aDerivedUnion isMultivalued and: [ contributors size > 1 ]) ifTrue: [
 					  stream tab.
-					  stream << '| result |'.
+					  stream << '| collectedElements |'.
 					  stream cr ].
 			  stream tab.
 			  stream << 'self == self identity ifFalse: [ ^ self identity '.
@@ -1171,10 +1171,10 @@ OPUMLMetamodelGenerator >> writeMultivaluedDerivedUnionBodyFor: contributors on:
 				ifFalse: [
 						aStream << '^ self '.
 						aStream << selector.
-						aStream << ' ifNil: [ #(  ) ] ifNotNil: [ :value | { value } ]' ].
+						aStream << ' ifNil: [ #(  ) ] ifNotNil: [ :eachElement | { eachElement } ]' ].
 			^ self ].
 	aStream tab.
-	aStream << 'result := OrderedCollection new.'.
+	aStream << 'collectedElements := OrderedCollection new.'.
 	aStream cr.
 	contributors do: [ :each |
 			| selector |
@@ -1184,14 +1184,14 @@ OPUMLMetamodelGenerator >> writeMultivaluedDerivedUnionBodyFor: contributors on:
 				ifTrue: [
 						aStream << 'self '.
 						aStream << selector.
-						aStream << ' do: [ :each | result addIfNotPresent: each ].' ]
+						aStream << ' do: [ :each | collectedElements addIfNotPresent: each ].' ]
 				ifFalse: [
 						aStream << 'self '.
 						aStream << selector.
-						aStream << ' ifNotNil: [ :value | result addIfNotPresent: value ].' ].
+						aStream << ' ifNotNil: [ :eachElement | collectedElements addIfNotPresent: eachElement ].' ].
 			aStream cr ].
 	aStream tab.
-	aStream << '^ result asArray'
+	aStream << '^ collectedElements asArray'
 ]
 
 { #category : 'generating - methods' }
@@ -1207,7 +1207,7 @@ OPUMLMetamodelGenerator >> writeSingleValuedDerivedUnionBodyFor: contributors on
 			aStream tab.
 			aStream << 'self '.
 			aStream << (resolver selectorFor: each).
-			aStream << ' ifNotNil: [ :value | ^ value ].'.
+			aStream << ' ifNotNil: [ :eachElement | ^ eachElement ].'.
 			aStream cr ].
 	aStream tab.
 	aStream << '^ self '.
