@@ -9,7 +9,8 @@ Class {
 		'packageName',
 		'sourceModel',
 		'classes',
-		'defaultValues'
+		'defaultValues',
+		'propertyResolver'
 	],
 	#classInstVars : [
 		'umlBootstrapModel'
@@ -72,114 +73,56 @@ OPUMLMetamodelGenerator >> addAccessingDelegationMethodsFrom: aClassModel to: aC
 { #category : 'generating - methods' }
 OPUMLMetamodelGenerator >> addAccessingDelegationMethodsFromSuperclass: aSuperClass to: aClass excluding: ownAttributeNames [
 
-	| superClassShortName delegateTarget protocolName |
+	| superClassShortName delegateTarget accessingProtocol privateProtocol |
 	superClassShortName := aSuperClass name withoutPrefix: self classPrefix.
 	delegateTarget := String streamContents: [ :stream |
 			                  stream << '(sharedGeneralizations at: #'.
 			                  stream << superClassShortName.
 			                  stream << ')' ].
-	protocolName := 'accessing - ' , superClassShortName.
+	accessingProtocol := 'accessing - ' , superClassShortName.
+	privateProtocol := 'private - ' , superClassShortName.
 	aSuperClass selectors with: aSuperClass methods do: [ :selector :method |
-			(method protocolName = 'accessing' and: [
+			| isAccessing isInverseHelper |
+			isAccessing := method protocolName = 'accessing'.
+			isInverseHelper := method protocolName = 'private - inverse links'.
+			((isAccessing or: [ isInverseHelper ]) and: [
 				 (ownAttributeNames includes: selector) not and: [ (ownAttributeNames includes: (selector withoutSuffix: ':') asSymbol) not ] ])
 				ifTrue: [
-						| delegateMethod node |
+						| delegateMethod node targetProtocol |
 						node := OCParser parseMethod: method source lines first.
+						targetProtocol := isAccessing
+							                  ifTrue: [ accessingProtocol ]
+							                  ifFalse: [ privateProtocol ].
 						delegateMethod := node numArgs = 0
 							                  ifTrue: [
 									                  CBMethod new
 										                  getter: node selector delegateFrom: delegateTarget;
-										                  protocolName: protocolName ]
+										                  protocolName: targetProtocol ]
 							                  ifFalse: [
 									                  CBMethod new
 										                  setter: (node selector withoutSuffix: ':')
 										                  argument: ((node argumentNames first withoutPrefix: 'a') withoutPrefix: 'n')
 										                  delegateTo: delegateTarget;
-										                  protocolName: protocolName ].
+										                  protocolName: targetProtocol ].
 						aClass addMethod: delegateMethod ] ]
 ]
 
 { #category : 'generating - attributes' }
 OPUMLMetamodelGenerator >> addAttribute: anAttributeModel to: aClass [
-	| name comment getterBuilder oppositeEnd |
-	name := self attributeNameFor: anAttributeModel.
-	oppositeEnd := nil.
-	anAttributeModel association
-		ifNotNil: [ :assoc | 
-			assoc first memberEnd \ (assoc first ownedEnd ifNil: [ #() ])
-				detect: [ :each | (each = anAttributeModel) not ]
-				ifFound: [ :each | oppositeEnd := each ] ].
-	comment := self commentIn: anAttributeModel.
-	aClass addInstVarNamed: name.
-	(getterBuilder := OPUMLBootstrapGetterMethodBuilder new)
-		selector: name;
-		comment: comment.
-	anAttributeModel isMultivalued & oppositeEnd isNil
-		ifTrue: [ getterBuilder defaultValue: 'OrderedCollection new' ].
-	anAttributeModel isMultivalued & oppositeEnd isNotNil
-		ifTrue: [ oppositeEnd isMultivalued
-				ifTrue: [ getterBuilder
-						defaultValue: 'OPUMLManyToManyLinks on: self identity opposite: #' , (self attributeNameFor: oppositeEnd) ]
-				ifFalse: [ getterBuilder
-						defaultValue: 'OPUMLToManyLinks on: self identity opposite: #' , (self attributeNameFor: oppositeEnd) , ':' ] ].
-	(self isLiteralSpecification: anAttributeModel defaultValue)
-		ifTrue: [ getterBuilder defaultValue: (self defaultValueFrom: anAttributeModel defaultValue) ].
-	(self isEnumValue: anAttributeModel defaultValue)
-		ifTrue: [ getterBuilder defaultValue: (self defaultValueFrom: anAttributeModel defaultValue) ].
-	aClass addMethod: getterBuilder build.
-	oppositeEnd
-		ifNil: [ aClass
-				addMethod: (CBMethod new setter: name argument: anAttributeModel type name comment: comment) ]
-		ifNotNil: [ :assoc | 
-			| setter |
-			setter := CBMethod new.
-			setter protocolName: 'accessing'.
-			anAttributeModel isMultivalued
-				ifTrue: [ setter
-						source:
-							('<1s>: <2s>
-	"<3s>"
-	self <1s>
-		removeAll;
-		addAll: <2s>'
-								expandMacrosWith: name
-								with: (setter asArgumentName: anAttributeModel type name)
-								with: (setter asComment: comment)) ]
-				ifFalse: [ oppositeEnd isMultivalued
-						ifTrue: [ setter
-								source:
-									('{attribute}: {argument}
-	"{comment}"
-	{attribute} := OPUMLToOneLink
-		on: self identity
-		update: #{otherSelector}
-		from: {attribute}
-		to: {argument}'
-										format:
-											{#attribute -> name.
-											#argument -> (setter asArgumentName: anAttributeModel type name).
-											#comment -> (setter asComment: comment).
-											#otherSelector -> (self attributeNameFor: oppositeEnd)} asDictionary) ]
-						ifFalse: [ setter
-								source:
-									('{attribute}: {argument}
-	"{comment}"
-	|anOld{attributeCap}|
-	anOld{attributeCap} := {attribute}.
-	{attribute} := {argument}.
-	OPUMLToOneLink
-		on: self identity
-		thisSelector: #{attribute}
-		otherSelector: #{otherAttribute}
-		updateFrom: anOld{attributeCap}
-		to: {attribute}'
-										format:
-											{#attribute -> name.
-											#attributeCap -> name capitalized.
-											#argument -> (setter asArgumentName: anAttributeModel type name).
-											#comment -> (setter asComment: comment).
-											#otherAttribute -> (self attributeNameFor: oppositeEnd)} asDictionary) ] ].
-			aClass addMethod: setter ]
+
+	| resolver |
+	resolver := self propertyResolver.
+	(resolver isDerivedUnion: anAttributeModel) ifTrue: [
+			anAttributeModel name = 'owner' ifTrue: [ self addOwnerGetterFrom: anAttributeModel to: aClass ].
+			anAttributeModel name = 'namespace' ifTrue: [ self addNamespaceGetterFrom: anAttributeModel to: aClass ].
+			^ self ].
+	(resolver isInverseIndexProperty: anAttributeModel) ifTrue: [ ^ self addInverseIndexAttribute: anAttributeModel to: aClass ].
+	(resolver isPackageOppositeProperty: anAttributeModel) ifTrue: [ ^ self ].
+	((resolver isDerived: anAttributeModel) and: [ (resolver isWritableDerivedManyToMany: anAttributeModel) not ]) ifTrue: [
+		^ self addDerivedPlaceholderGetter: anAttributeModel to: aClass ].
+	(resolver redefinedAliasTargetOf: anAttributeModel) ifNotNil: [ :targetAttribute |
+		^ self addRedefinedAliasAttribute: anAttributeModel targeting: targetAttribute to: aClass ].
+	self addConcreteAttribute: anAttributeModel to: aClass
 ]
 
 { #category : 'generating - classes' }
@@ -188,10 +131,100 @@ OPUMLMetamodelGenerator >> addCommentFrom: aClassModel to: aClass [
 	aClass comment: aClassModel ownedComment first body
 ]
 
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> addConcreteAttribute: anAttributeModel to: aClass [
+
+	| resolver name comment getterBuilder usesLinks |
+	resolver := self propertyResolver.
+	name := self attributeNameFor: anAttributeModel.
+	comment := self commentIn: anAttributeModel.
+	aClass addInstVarNamed: name.
+	getterBuilder := OPUMLBootstrapGetterMethodBuilder new
+		                 selector: name;
+		                 comment: comment;
+		                 yourself.
+	anAttributeModel isMultivalued
+		ifTrue: [
+				usesLinks := resolver usesToManyLinks: anAttributeModel.
+				getterBuilder defaultValue: (usesLinks
+						 ifTrue: [ self toManyLinkExpressionFor: anAttributeModel ]
+						 ifFalse: [ 'OrderedCollection new' ]) ]
+		ifFalse: [
+				usesLinks := resolver usesToOneLink: anAttributeModel.
+				(self isLiteralSpecification: anAttributeModel defaultValue) ifTrue: [
+					getterBuilder defaultValue: (self defaultValueFrom: anAttributeModel defaultValue) ].
+				(self isEnumValue: anAttributeModel defaultValue) ifTrue: [
+					getterBuilder defaultValue: (self defaultValueFrom: anAttributeModel defaultValue) ] ].
+	aClass addMethod: getterBuilder build.
+	usesLinks
+		ifFalse: [ aClass addMethod: (CBMethod new setter: name argument: anAttributeModel type name comment: comment) ]
+		ifTrue: [
+				anAttributeModel isMultivalued
+					ifTrue: [ self addToManyLinkSetterFor: anAttributeModel to: aClass ]
+					ifFalse: [ self addToOneLinkSetterFor: anAttributeModel to: aClass ] ]
+]
+
 { #category : 'generating - methods' }
 OPUMLMetamodelGenerator >> addDelegationMethodsFrom: aClassModel to: aClass [
 	self addAccessingDelegationMethodsFrom: aClassModel to: aClass.
 	self addOperationsDelegationMethodsFrom: aClassModel to: aClass
+]
+
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> addDerivedPlaceholderGetter: anAttributeModel to: aClass [
+
+	| name comment body method |
+	name := self attributeNameFor: anAttributeModel.
+	comment := self commentIn: anAttributeModel.
+	body := anAttributeModel isMultivalued
+		        ifTrue: [ '^ #(  )' ]
+		        ifFalse: [ '^ nil' ].
+	method := CBMethod new
+		          protocolName: 'accessing';
+		          yourself.
+	method source: (String streamContents: [ :stream |
+				 stream << name.
+				 stream cr.
+				 stream tab.
+				 stream << '"'.
+				 stream << (method asComment: comment).
+				 stream << '"'.
+				 stream cr.
+				 stream tab.
+				 stream << body ]).
+	aClass addMethod: method
+]
+
+{ #category : 'generating - methods' }
+OPUMLMetamodelGenerator >> addDerivedUnionMethodFor: aDerivedUnion inClassModel: aClassModel to: aClass [
+
+	| resolver contributors unionSelector definingClass protocolName method |
+	resolver := self propertyResolver.
+	contributors := resolver derivedUnionContributorsOf: aDerivedUnion inClass: aClassModel.
+	(aDerivedUnion name = 'ownedElement' and: [
+		 aClassModel name ~= 'Element' and: [
+			 contributors size = 1 and: [ (resolver selectorFor: contributors first) = #ownedComments ] ] ]) ifTrue: [ ^ self ].
+	unionSelector := resolver selectorFor: aDerivedUnion.
+	definingClass := resolver ownerClassOf: aDerivedUnion.
+	protocolName := definingClass = aClassModel
+		                ifTrue: [ 'accessing' ]
+		                ifFalse: [ 'accessing - ' , definingClass name ].
+	method := CBMethod new
+		          protocolName: protocolName;
+		          yourself.
+	method source: (self
+			 derivedUnionMethodSourceFor: aDerivedUnion
+			 selector: unionSelector
+			 contributors: contributors
+			 comment: (method asComment: (self commentIn: aDerivedUnion))).
+	aClass addMethod: method
+]
+
+{ #category : 'generating - methods' }
+OPUMLMetamodelGenerator >> addDerivedUnionMethodsFrom: aClassModel to: aClass [
+
+	(self propertyResolver derivedUnionsFor: aClassModel) do: [ :eachUnion |
+		self addDerivedUnionMethodFor: eachUnion inClassModel: aClassModel to: aClass ]
 ]
 
 { #category : 'generating - enums' }
@@ -242,6 +275,72 @@ OPUMLMetamodelGenerator >> addGeneralizationsFrom: aClassModel to: cls [
 	cls compile: directMethod source trimBoth classified: 'initialization'
 ]
 
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> addInverseIndexAttribute: anAttributeModel to: aClass [
+
+	| resolver name helperSelector oppositeSelector comment helperMethod getterMethod |
+	resolver := self propertyResolver.
+	name := self attributeNameFor: anAttributeModel.
+	helperSelector := resolver inverseIndexHelperSelectorFor: anAttributeModel.
+	oppositeSelector := self attributeNameFor: (resolver oppositeOf: anAttributeModel).
+	comment := self commentIn: anAttributeModel.
+	aClass addInstVarNamed: name.
+	helperMethod := CBMethod new
+		                protocolName: 'private - inverse links';
+		                source: (String streamContents: [ :stream |
+						                 stream << helperSelector.
+						                 stream cr.
+						                 stream tab.
+						                 stream << '^ '.
+						                 stream << name.
+						                 stream << ' ifNil: [ '.
+						                 stream << name.
+						                 stream << ' := OPUMLToManyLinks on: self identity opposite: #'.
+						                 stream << oppositeSelector.
+						                 stream << ': ]' ]);
+		                yourself.
+	getterMethod := CBMethod new
+		                protocolName: 'accessing';
+		                yourself.
+	getterMethod source: (String streamContents: [ :stream |
+				 stream << name.
+				 stream cr.
+				 stream tab.
+				 stream << '"'.
+				 stream << (getterMethod asComment: comment).
+				 stream << '"'.
+				 stream cr.
+				 stream tab.
+				 stream << '^ self '.
+				 stream << helperSelector.
+				 stream << ' asArray' ]).
+	aClass addMethod: helperMethod.
+	aClass addMethod: getterMethod
+]
+
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> addNamespaceGetterFrom: anAttributeModel to: aClass [
+
+	| method |
+	method := CBMethod new
+		          protocolName: 'accessing';
+		          yourself.
+	method source: (String streamContents: [ :stream |
+				 stream << 'namespace'.
+				 stream cr.
+				 stream tab.
+				 stream << '"'.
+				 stream << (method asComment: (self commentIn: anAttributeModel)).
+				 stream << '"'.
+				 stream cr.
+				 stream tab.
+				 stream << 'self identity compositeOwnerIsNamespaceMember ifTrue: [ ^ self identity compositeOwner ].'.
+				 stream cr.
+				 stream tab.
+				 stream << '^ nil' ]).
+	aClass addMethod: method
+]
+
 { #category : 'generating - operations' }
 OPUMLMetamodelGenerator >> addOperation: anOperationModel to: aClass [
 	self addStubOperation: anOperationModel to: aClass.
@@ -254,33 +353,45 @@ OPUMLMetamodelGenerator >> addOperationsDelegationMethodsFrom: aClassModel to: a
 
 	| redefinedNames |
 	redefinedNames := Set new.
+	aClassModel ownedAttribute ifNotNil: [ :attrs | attrs do: [ :attr | redefinedNames add: (self attributeNameFor: attr) asSymbol ] ].
 	aClassModel ownedOperation ifNotNil: [ :ops |
-		ops
-			select: [ :op | op method isNotNil ]
-			thenDo: [ :op | redefinedNames add: op name ] ].
+		ops select: [ :op | op method isNotNil ] thenDo: [ :op | redefinedNames add: op name ] ].
 	(self allSuperclassesOf: aClassModel) do: [ :superClassModel |
-		| superClass methods |
-		superClass := classes at: superClassModel name.
-		methods := (superClass methods select: [ :method |
-			            method protocolName = 'operations' ]) reject: [ :method |
-			           (redefinedNames includes: method selector) or: [
-				           redefinedNames includes:
-					           (method selector withoutSuffix: ':') asSymbol ] ].
-		methods do: [ :method |
-			| delegateMethod node |
-			node := OCParser parseMethod: method source lines first.
-			delegateMethod := CBMethod new
-				                  getter: node selector
-				                  delegateFrom: '(sharedGeneralizations at: #'
-					                  ,
-						                  (superClass name withoutPrefix:
-								                   self classPrefix) , ')';
-				                  protocolName:
-					                  'operations - '
-					                  ,
-						                  (superClass name withoutPrefix:
-								                   self classPrefix).
-			aClass addMethod: delegateMethod ] ]
+			| superClass methods |
+			superClass := classes at: superClassModel name.
+			methods := (superClass methods select: [ :method | method protocolName = 'operations' ]) reject: [ :method |
+				           (redefinedNames includes: method selector) or: [
+					           redefinedNames includes: (method selector withoutSuffix: ':') asSymbol ] ].
+			methods do: [ :method |
+					| delegateMethod node |
+					node := OCParser parseMethod: method source lines first.
+					delegateMethod := CBMethod new
+						                  getter: node selector delegateFrom: (String streamContents: [ :stream |
+										                   stream << '(sharedGeneralizations at: #'.
+										                   stream << (superClass name withoutPrefix: self classPrefix).
+										                   stream << ')' ]);
+						                  protocolName: 'operations - ' , (superClass name withoutPrefix: self classPrefix).
+					aClass addMethod: delegateMethod ] ]
+]
+
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> addOwnerGetterFrom: anAttributeModel to: aClass [
+
+	| method |
+	method := CBMethod new
+		          protocolName: 'accessing';
+		          yourself.
+	method source: (String streamContents: [ :stream |
+				 stream << 'owner'.
+				 stream cr.
+				 stream tab.
+				 stream << '"'.
+				 stream << (method asComment: (self commentIn: anAttributeModel)).
+				 stream << '"'.
+				 stream cr.
+				 stream tab.
+				 stream << '^ self identity compositeOwner' ]).
+	aClass addMethod: method
 ]
 
 { #category : 'generating - operations' }
@@ -306,6 +417,59 @@ OPUMLMetamodelGenerator >> addRealOperation: anOperationModel to: aClass [
 	methodBuilder
 		addLine: (self prefixClassNamesInText: anOperationModel method first body first).
 	aClass compile: methodBuilder source classified: 'operations'
+]
+
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> addRedefinedAliasAttribute: anAttributeModel targeting: aTargetAttribute to: aClass [
+
+	| name targetName comment getterMethod setterMethod argumentName isNarrowed |
+	name := self attributeNameFor: anAttributeModel.
+	targetName := self attributeNameFor: aTargetAttribute.
+	comment := self commentIn: anAttributeModel.
+	isNarrowed := anAttributeModel isMultivalued not and: [ aTargetAttribute isMultivalued ].
+	getterMethod := CBMethod new
+		                protocolName: 'accessing';
+		                yourself.
+	getterMethod source: (String streamContents: [ :stream |
+				 stream << name.
+				 stream cr.
+				 stream tab.
+				 stream << '"'.
+				 stream << (getterMethod asComment: comment).
+				 stream << '"'.
+				 stream cr.
+				 stream tab.
+				 stream << '^ self '.
+				 stream << targetName.
+				 isNarrowed ifTrue: [ stream << ' ifEmpty: [ nil ] ifNotEmpty: [ :items | items first ]' ] ]).
+	setterMethod := CBMethod new
+		                protocolName: 'accessing';
+		                yourself.
+	argumentName := setterMethod asArgumentName: anAttributeModel type name.
+	setterMethod source: (String streamContents: [ :stream |
+				 stream << name.
+				 stream << ': '.
+				 stream << argumentName.
+				 stream cr.
+				 stream tab.
+				 stream << '"'.
+				 stream << (setterMethod asComment: comment).
+				 stream << '"'.
+				 stream cr.
+				 stream tab.
+				 stream << 'self '.
+				 stream << targetName.
+				 stream << ': '.
+				 isNarrowed
+					 ifTrue: [
+							 stream << '('.
+							 stream << argumentName.
+							 stream << ' ifNil: [ #(  ) ] ifNotNil: [ { '.
+							 stream << argumentName.
+							 stream << ' } ])' ]
+					 ifFalse: [ stream << argumentName ] ]).
+	aClass addMethod: getterMethod.
+	aClass addMethod: setterMethod
 ]
 
 { #category : 'generating - operations' }
@@ -334,6 +498,31 @@ OPUMLMetamodelGenerator >> addStubOperation: anOperationModel to: aClass [
 		classified: 'operations - stubs'
 ]
 
+{ #category : 'generating - methods' }
+OPUMLMetamodelGenerator >> addSubsetSelectorsMethodFrom: aClassModel to: aClass [
+
+	| subsetMap source |
+	subsetMap := self propertyResolver subsetSelectorsMapFor: aClassModel.
+	subsetMap ifEmpty: [ ^ self ].
+	source := String streamContents: [ :stream |
+			          stream << 'subsetSelectorsFor: aSlotSelector'.
+			          stream cr.
+			          subsetMap keys sorted do: [ :eachSuperset |
+					          stream tab.
+					          stream << 'aSlotSelector == #'.
+					          stream << eachSuperset.
+					          stream << ' ifTrue: [ ^ '.
+					          stream << (self literalSymbolArrayStringFor: (subsetMap at: eachSuperset)).
+					          stream << ' ].'.
+					          stream cr ].
+			          stream tab.
+			          stream << '^ #(  )' ].
+	aClass addMethod: (CBMethod new
+			 protocolName: 'subsetting';
+			 source: source;
+			 yourself)
+]
+
 { #category : 'generating' }
 OPUMLMetamodelGenerator >> addTemplateCustomMethods [
 
@@ -344,6 +533,112 @@ OPUMLMetamodelGenerator >> addTemplateCustomMethods [
 			customMethods ifNotEmpty: [
 					template supportedClasses do: [ :name |
 						classes at: name ifPresent: [ :cbClass | customMethods do: [ :method | cbClass addMethod: (self cbMethodFrom: method) ] ] ] ] ]
+]
+
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> addToManyLinkSetterFor: anAttributeModel to: aClass [
+
+	| name comment setter argumentName |
+	name := self attributeNameFor: anAttributeModel.
+	comment := self commentIn: anAttributeModel.
+	setter := CBMethod new
+		          protocolName: 'accessing';
+		          yourself.
+	argumentName := setter asArgumentName: anAttributeModel type name.
+	setter source: (String streamContents: [ :stream |
+				 stream << name.
+				 stream << ': '.
+				 stream << argumentName.
+				 stream cr.
+				 stream tab.
+				 stream << '"'.
+				 stream << (setter asComment: comment).
+				 stream << '"'.
+				 stream cr.
+				 stream tab.
+				 stream << 'self '.
+				 stream << name.
+				 stream << ' replaceAllWith: '.
+				 stream << argumentName ]).
+	aClass addMethod: setter
+]
+
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> addToOneLinkSetterFor: anAttributeModel to: aClass [
+
+	| resolver name comment opposite isComposite supersets cascades setter argumentName oldVariableName |
+	resolver := self propertyResolver.
+	name := self attributeNameFor: anAttributeModel.
+	comment := self commentIn: anAttributeModel.
+	opposite := resolver oppositeOf: anAttributeModel.
+	isComposite := resolver isComposite: anAttributeModel.
+	supersets := resolver concreteSupersetSelectorsOf: anAttributeModel.
+	setter := CBMethod new
+		          protocolName: 'accessing';
+		          yourself.
+	argumentName := setter asArgumentName: anAttributeModel type name.
+	oldVariableName := 'anOld' , name capitalized.
+	cascades := OrderedCollection new.
+	opposite ifNotNil: [
+			opposite isMultivalued
+				ifTrue: [
+						| oppositeSelector |
+						oppositeSelector := (resolver isInverseIndexProperty: opposite)
+							                    ifTrue: [ resolver inverseIndexHelperSelectorFor: opposite ]
+							                    ifFalse: [ self attributeNameFor: opposite ].
+						cascades add: 'oppositeToMany: #' , oppositeSelector ]
+				ifFalse: [
+						cascades add: (String streamContents: [ :stream |
+									 stream << 'oppositeToOne: #'.
+									 stream << (self attributeNameFor: opposite).
+									 stream << ':' ]) ] ].
+	isComposite ifTrue: [ cascades add: 'beComposite' ].
+	(isComposite and: [ resolver isNamespaceMember: anAttributeModel ]) ifTrue: [ cascades add: 'beNamespaceMember' ].
+	supersets ifNotEmpty: [ cascades add: 'supersetSelectors: ' , (self literalSymbolArrayStringFor: supersets) ].
+	cascades add: (String streamContents: [ :stream |
+				 stream << 'updateFrom: '.
+				 stream << oldVariableName.
+				 stream << ' to: '.
+				 stream << name ]).
+	setter source: (String streamContents: [ :stream |
+				 stream << name.
+				 stream << ': '.
+				 stream << argumentName.
+				 stream cr.
+				 stream tab.
+				 stream << '"'.
+				 stream << (setter asComment: comment).
+				 stream << '"'.
+				 stream cr.
+				 stream tab.
+				 stream << '| '.
+				 stream << oldVariableName.
+				 stream << ' |'.
+				 stream cr.
+				 stream tab.
+				 stream << oldVariableName.
+				 stream << ' := '.
+				 stream << name.
+				 stream << '.'.
+				 stream cr.
+				 stream tab.
+				 stream << name.
+				 stream << ' := '.
+				 stream << argumentName.
+				 stream << '.'.
+				 stream cr.
+				 stream tab.
+				 stream << '(OPUMLToOneLink on: self identity slot: #'.
+				 stream << name.
+				 stream << ':)'.
+				 cascades
+					 do: [ :eachCascade |
+							 stream cr.
+							 stream tab.
+							 stream tab.
+							 stream << eachCascade ]
+					 separatedBy: [ stream << ';' ] ]).
+	aClass addMethod: setter
 ]
 
 { #category : 'retrieving' }
@@ -387,12 +682,15 @@ OPUMLMetamodelGenerator >> attributeNameFor: anAttributeModel [
 OPUMLMetamodelGenerator >> buildClasses [
 
 	classes := Dictionary new.
+	propertyResolver := OPUMLMetamodelPropertyResolver on: sourceModel.
 	self loadTemplateMethods.
 	self createElementMeta.
 	self generateAllEnums.
 	self generateAllClasses.
-	self generateAllDelegationMethods.
 	self addTemplateCustomMethods.
+	self generateAllDelegationMethods.
+	self generateAllDerivedUnions.
+	self generateAllSubsetSelectors.
 	self reconcileSuperclassProtocols.
 	^ classes
 ]
@@ -561,6 +859,31 @@ OPUMLMetamodelGenerator >> defaultValues [
 	^ defaultValues
 ]
 
+{ #category : 'generating - methods' }
+OPUMLMetamodelGenerator >> derivedUnionMethodSourceFor: aDerivedUnion selector: unionSelector contributors: contributors comment: aComment [
+
+	^ String streamContents: [ :stream |
+			  stream << unionSelector.
+			  stream cr.
+			  stream tab.
+			  stream << '"'.
+			  stream << aComment.
+			  stream << '"'.
+			  stream cr.
+			  (aDerivedUnion isMultivalued and: [ contributors size > 1 ]) ifTrue: [
+					  stream tab.
+					  stream << '| result |'.
+					  stream cr ].
+			  stream tab.
+			  stream << 'self == self identity ifFalse: [ ^ self identity '.
+			  stream << unionSelector.
+			  stream << ' ].'.
+			  stream cr.
+			  aDerivedUnion isMultivalued
+				  ifTrue: [ self writeMultivaluedDerivedUnionBodyFor: contributors on: stream ]
+				  ifFalse: [ self writeSingleValuedDerivedUnionBodyFor: contributors on: stream ] ]
+]
+
 { #category : 'generating - classes' }
 OPUMLMetamodelGenerator >> ensureCreateClass: aName in: aTagName [
 
@@ -598,12 +921,28 @@ OPUMLMetamodelGenerator >> generateAllDelegationMethods [
 ]
 
 { #category : 'generating' }
+OPUMLMetamodelGenerator >> generateAllDerivedUnions [
+
+	self allClassesInModel
+		reject: [ :each | self isDeprecatedModelAlias: each ]
+		thenDo: [ :each | self addDerivedUnionMethodsFrom: each to: (classes at: each name) ]
+]
+
+{ #category : 'generating' }
 OPUMLMetamodelGenerator >> generateAllEnums [
 	self sourceModel packagedElement
 		do: [ :pkg | 
 			pkg packagedElement
 				select: [ :each | each isKindOf: BootUMLEnumeration  ]
 				thenDo: [ :each | self createEnumFrom: each in: pkg name ] ]
+]
+
+{ #category : 'generating' }
+OPUMLMetamodelGenerator >> generateAllSubsetSelectors [
+
+	self allClassesInModel
+		reject: [ :each | self isDeprecatedModelAlias: each ]
+		thenDo: [ :each | self addSubsetSelectorsMethodFrom: each to: (classes at: each name) ]
 ]
 
 { #category : 'generating' }
@@ -640,6 +979,19 @@ OPUMLMetamodelGenerator >> isEnumValue: anElement [
 { #category : 'testing' }
 OPUMLMetamodelGenerator >> isLiteralSpecification: anElement [
 	^ anElement isNotNil and: [ (anElement instVarNamed: #sharedGeneralizations) includesKey: #LiteralSpecification ]
+]
+
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> literalSymbolArrayStringFor: aCollectionOfSymbols [
+
+	^ String streamContents: [ :stream |
+			  stream << '#( '.
+			  aCollectionOfSymbols
+				  do: [ :each |
+						  stream << '#'.
+						  stream << each ]
+				  separatedBy: [ stream << ' ' ].
+			  stream << ' )' ]
 ]
 
 { #category : 'generating' }
@@ -705,6 +1057,12 @@ OPUMLMetamodelGenerator >> prefixClassNamesInText: aString [
 		matchesTranslatedUsing: [ :each | self classPrefix , (each copyFrom: 3 to: each size - 2) ]
 ]
 
+{ #category : 'accessing' }
+OPUMLMetamodelGenerator >> propertyResolver [
+
+	^ propertyResolver ifNil: [ propertyResolver := OPUMLMetamodelPropertyResolver on: sourceModel ]
+]
+
 { #category : 'generating' }
 OPUMLMetamodelGenerator >> reconcileSuperclassProtocols [
 
@@ -728,7 +1086,9 @@ OPUMLMetamodelGenerator >> sourceModel [
 
 { #category : 'accessing' }
 OPUMLMetamodelGenerator >> sourceModel: anObject [
-	sourceModel := anObject
+
+	sourceModel := anObject.
+	propertyResolver := nil
 ]
 
 { #category : 'retrieving' }
@@ -754,4 +1114,102 @@ OPUMLMetamodelGenerator >> superclassLayersOf: aClassModel [
 OPUMLMetamodelGenerator >> templateClasses [
 
 	^ OPUMLMetamodelGeneratorTemplates allSubclasses copyWithout: OPUMLMetaGenTemplate
+]
+
+{ #category : 'generating - attributes' }
+OPUMLMetamodelGenerator >> toManyLinkExpressionFor: anAttributeModel [
+
+	| resolver opposite base modifiers isComposite supersets |
+	resolver := self propertyResolver.
+	opposite := resolver oppositeOf: anAttributeModel.
+	base := opposite ifNil: [ 'OPUMLToManyLinks on: self identity' ] ifNotNil: [
+			        opposite isMultivalued
+				        ifTrue: [ 'OPUMLManyToManyLinks on: self identity opposite: #' , (self attributeNameFor: opposite) ]
+				        ifFalse: [
+						        String streamContents: [ :stream |
+								        stream << 'OPUMLToManyLinks on: self identity opposite: #'.
+								        stream << (self attributeNameFor: opposite).
+								        stream << ':' ] ] ].
+	modifiers := OrderedCollection new.
+	isComposite := resolver isComposite: anAttributeModel.
+	(isComposite or: [ resolver hasAnyConcreteSubsets: anAttributeModel ]) ifTrue: [
+		modifiers add: 'slotSelector: #' , (self attributeNameFor: anAttributeModel) ].
+	isComposite ifTrue: [ modifiers add: 'beComposite' ].
+	(isComposite and: [ resolver isNamespaceMember: anAttributeModel ]) ifTrue: [ modifiers add: 'beNamespaceMember' ].
+	supersets := resolver concreteSupersetSelectorsOf: anAttributeModel.
+	supersets ifNotEmpty: [ modifiers add: 'supersetSelectors: ' , (self literalSymbolArrayStringFor: supersets) ].
+	modifiers ifEmpty: [ ^ base ].
+	^ String streamContents: [ :stream |
+			  stream << '('.
+			  stream << base.
+			  stream << ') '.
+			  modifiers do: [ :each |
+					  stream << each.
+					  stream << '; ' ].
+			  stream << 'yourself' ]
+]
+
+{ #category : 'generating - methods' }
+OPUMLMetamodelGenerator >> writeMultivaluedDerivedUnionBodyFor: contributors on: aStream [
+
+	| resolver |
+	resolver := self propertyResolver.
+	contributors ifEmpty: [
+			aStream tab.
+			aStream << '^ #(  )'.
+			^ self ].
+	contributors size = 1 ifTrue: [
+			| onlyContributor selector |
+			onlyContributor := contributors first.
+			selector := resolver selectorFor: onlyContributor.
+			aStream tab.
+			onlyContributor isMultivalued
+				ifTrue: [
+						aStream << '^ self '.
+						aStream << selector.
+						aStream << ' asArray' ]
+				ifFalse: [
+						aStream << '^ self '.
+						aStream << selector.
+						aStream << ' ifNil: [ #(  ) ] ifNotNil: [ :value | { value } ]' ].
+			^ self ].
+	aStream tab.
+	aStream << 'result := OrderedCollection new.'.
+	aStream cr.
+	contributors do: [ :each |
+			| selector |
+			selector := resolver selectorFor: each.
+			aStream tab.
+			each isMultivalued
+				ifTrue: [
+						aStream << 'self '.
+						aStream << selector.
+						aStream << ' do: [ :each | result addIfNotPresent: each ].' ]
+				ifFalse: [
+						aStream << 'self '.
+						aStream << selector.
+						aStream << ' ifNotNil: [ :value | result addIfNotPresent: value ].' ].
+			aStream cr ].
+	aStream tab.
+	aStream << '^ result asArray'
+]
+
+{ #category : 'generating - methods' }
+OPUMLMetamodelGenerator >> writeSingleValuedDerivedUnionBodyFor: contributors on: aStream [
+
+	| resolver |
+	resolver := self propertyResolver.
+	contributors ifEmpty: [
+			aStream tab.
+			aStream << '^ nil'.
+			^ self ].
+	contributors allButLast do: [ :each |
+			aStream tab.
+			aStream << 'self '.
+			aStream << (resolver selectorFor: each).
+			aStream << ' ifNotNil: [ :value | ^ value ].'.
+			aStream cr ].
+	aStream tab.
+	aStream << '^ self '.
+	aStream << (resolver selectorFor: contributors last)
 ]

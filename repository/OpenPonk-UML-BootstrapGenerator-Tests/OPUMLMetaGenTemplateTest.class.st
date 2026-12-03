@@ -76,16 +76,73 @@ OPUMLMetaGenTemplateTest >> testAssociationTemplate [
 ]
 
 { #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testAssociationTemplateEndTypes [
+
+	| associationClass association classA assocB endA endB endNil endDup |
+	associationClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenAssociationTemplate withAccessors: #( #memberEnds ).
+	classA := OPUMLMetaGenTestDouble new.
+	assocB := OPUMLMetaGenTestDouble new.
+	endA := OPUMLMetaGenTestDouble new
+		        type: classA;
+		        yourself.
+	endB := OPUMLMetaGenTestDouble new
+		        type: assocB;
+		        yourself.
+	endNil := OPUMLMetaGenTestDouble new.
+	endDup := OPUMLMetaGenTestDouble new
+		          type: classA;
+		          yourself.
+	association := associationClass new
+		               memberEnds: {
+				               endA.
+				               endNil.
+				               endB.
+				               endDup };
+		               yourself.
+
+	self assert: association generateendTypes equals: {
+			classA.
+			assocB }.
+	self assert: association generateendTypes class identicalTo: Array
+]
+
+{ #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testClassTemplateSuperClasses [
+
+	| classTemplateSubclass umlClass superClassA superInterface superClassB |
+	classTemplateSubclass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenClassTemplate withAccessors: #( #generals ).
+	superClassA := OPUMLMetaGenTestDouble new
+		               kinds: #( #Class #Classifier );
+		               yourself.
+	superInterface := OPUMLMetaGenTestDouble new
+		                  kinds: #( #Interface #Classifier );
+		                  yourself.
+	superClassB := OPUMLMetaGenTestDouble new
+		               kinds: #( #Class #Classifier );
+		               yourself.
+	umlClass := classTemplateSubclass new
+		            generals: {
+				            superClassA.
+				            superInterface.
+				            superClassB };
+		            yourself.
+
+	self assert: umlClass generatesuperClasses equals: {
+			superClassA.
+			superClassB }.
+	self assert: umlClass generatesuperClasses class identicalTo: Array
+]
+
+{ #category : 'tests' }
 OPUMLMetaGenTemplateTest >> testClassifierTemplate [
 
-	| classifierClass root parentA parentB child singleChild genRoot genA genB genSingle classSlice |
+	| classifierClass root parentA parentB child singleChild genRoot genA genB genSingle |
 	classifierClass := self
 		                   newAnonymousTemplateSubclassFor: OPUMLMetaGenClassifierTemplate
-		                   withAccessors: #( #attributes #generalizations #sharedGeneralizations ).
+		                   withAccessors: #( #attributes #generalizations ).
 	root := classifierClass new
 		        attributes: #( #rootAttr );
 		        generalizations: #(  );
-		        sharedGeneralizations: OrderedDictionary new;
 		        yourself.
 	genRoot := OPUMLMetaGenTestDouble new
 		           general: root;
@@ -93,12 +150,10 @@ OPUMLMetaGenTemplateTest >> testClassifierTemplate [
 	parentA := classifierClass new
 		           attributes: #( #parentAAttr #sharedAttr );
 		           generalizations: { genRoot };
-		           sharedGeneralizations: OrderedDictionary new;
 		           yourself.
 	parentB := classifierClass new
 		           attributes: #( #parentBAttr #sharedAttr );
 		           generalizations: { genRoot };
-		           sharedGeneralizations: OrderedDictionary new;
 		           yourself.
 	genA := OPUMLMetaGenTestDouble new
 		        general: parentA;
@@ -106,15 +161,11 @@ OPUMLMetaGenTemplateTest >> testClassifierTemplate [
 	genB := OPUMLMetaGenTestDouble new
 		        general: parentB;
 		        yourself.
-	classSlice := OPUMLMetaGenTestDouble new
-		              ownedAttributes: #( #classOwnedAttr );
-		              yourself.
 	child := classifierClass new
 		         attributes: #( #ownAttr );
 		         generalizations: {
 				         genA.
 				         genB };
-		         sharedGeneralizations: (OrderedDictionary with: #Class -> classSlice);
 		         yourself.
 	genSingle := OPUMLMetaGenTestDouble new
 		             general: parentA;
@@ -122,7 +173,6 @@ OPUMLMetaGenTemplateTest >> testClassifierTemplate [
 	singleChild := classifierClass new
 		               attributes: #( #singleAttr );
 		               generalizations: { genSingle };
-		               sharedGeneralizations: OrderedDictionary new;
 		               yourself.
 
 	self assertCollection: child parents hasSameElements: {
@@ -136,12 +186,60 @@ OPUMLMetaGenTemplateTest >> testClassifierTemplate [
 			parentB.
 			root }.
 	self assert: root allAttributes equals: #( #rootAttr ).
-	self assert: (child allAttributes first: 2) equals: #( #ownAttr #classOwnedAttr ).
-	self assert: child allAttributes size equals: 6.
-	self
-		assertCollection: child allAttributes
-		hasSameElements: #( #ownAttr #classOwnedAttr #parentAAttr #parentBAttr #sharedAttr #rootAttr ).
+	self assert: child allAttributes first equals: #ownAttr.
+	self assert: child allAttributes size equals: 5.
+	self assertCollection: child allAttributes hasSameElements: #( #ownAttr #parentAAttr #parentBAttr #sharedAttr #rootAttr ).
 	self assert: singleChild allAttributes equals: #( #singleAttr #parentAAttr #sharedAttr #rootAttr )
+]
+
+{ #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testClassifierTemplateGeneralsAndAllAttributes [
+
+	| classifierClass root parentA parentB child genRoot genA genB genNil genDup |
+	classifierClass := self
+		                   newAnonymousTemplateSubclassFor: OPUMLMetaGenClassifierTemplate
+		                   withAccessors: #( #attributes #generalizations ).
+	root := classifierClass new
+		        attributes: #( #rootAttr );
+		        generalizations: #(  );
+		        yourself.
+	genRoot := OPUMLMetaGenTestDouble new
+		           general: root;
+		           yourself.
+	parentA := classifierClass new
+		           attributes: #( #parentAAttr #sharedAttr );
+		           generalizations: { genRoot };
+		           yourself.
+	parentB := classifierClass new
+		           attributes: #( #parentBAttr #sharedAttr );
+		           generalizations: { genRoot };
+		           yourself.
+	genA := OPUMLMetaGenTestDouble new
+		        general: parentA;
+		        yourself.
+	genB := OPUMLMetaGenTestDouble new
+		        general: parentB;
+		        yourself.
+	genNil := OPUMLMetaGenTestDouble new.
+	genDup := OPUMLMetaGenTestDouble new
+		          general: parentA;
+		          yourself.
+	child := classifierClass new
+		         attributes: #( #ownAttr );
+		         generalizations: {
+				         genA.
+				         genNil.
+				         genB.
+				         genDup };
+		         yourself.
+
+	self assert: child generategenerals equals: {
+			parentA.
+			parentB }.
+	self assert: child generategenerals class identicalTo: Array.
+	self assert: child allAttributes size equals: 5.
+	self assert: child allAttributes first equals: #ownAttr.
+	self assertCollection: child allAttributes hasSameElements: #( #ownAttr #parentAAttr #parentBAttr #sharedAttr #rootAttr )
 ]
 
 { #category : 'tests' }
@@ -149,15 +247,88 @@ OPUMLMetaGenTemplateTest >> testCustomMethods [
 
 	self
 		assertCollection: (OPUMLMetaGenAssociationTemplate new customMethods collect: #selector)
-		hasSameElements: #( #generateprintOn: ).
+		hasSameElements: #( #generateendTypes #generateprintOn: ).
+	self
+		assertCollection: (OPUMLMetaGenClassTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generatesuperClasses ).
+	self
+		assertCollection: (OPUMLMetaGenClassifierTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generategenerals ).
+	self
+		assertCollection: (OPUMLMetaGenEnumerationLiteralTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generateclassifier ).
+	self
+		assertCollection: (OPUMLMetaGenExtensionEndTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generatelower ).
 	self
 		assertCollection: (OPUMLMetaGenGeneralizationTemplate new customMethods collect: #selector)
 		hasSameElements: #( #generateprintOn: ).
 	self
+		assertCollection: (OPUMLMetaGenPackageTemplate new customMethods collect: #selector)
+		hasSameElements:
+		#( #generatenestedPackages #generatenestingPackage #generatenestingPackage: #generateownedStereotypes #generateownedTypes ).
+	self
+		assertCollection: (OPUMLMetaGenParameterTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generatedefault ).
+	self
 		assertCollection: (OPUMLMetaGenPropertyTemplate new customMethods collect: #selector)
 		hasSameElements: #( #generateprintOn: ).
+	self
+		assertCollection: (OPUMLMetaGenStereotypeTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generateprofile ).
+	self
+		assertCollection: (OPUMLMetaGenTypeTemplate new customMethods collect: #selector)
+		hasSameElements: #( #generatepackage #generatepackage: ).
+	self assertEmpty: OPUMLMetaGenElementTemplate new customMethods.
 	self assertEmpty: OPUMLMetaGenExtensionTemplate new customMethods.
 	self assertEmpty: OPUMLMetamodelGeneratorValuesTemplates new customMethods
+]
+
+{ #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testElementTemplateAllOwnedElements [
+
+	| elementClass root childA childB grandChild |
+	elementClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenElementTemplate withAccessors: #( #ownedElements ).
+	elementClass compile: 'identity ^ self'.
+	grandChild := OPUMLMetaGenTestDouble new.
+	childA := OPUMLMetaGenTestDouble new
+		          ownedElements: { grandChild };
+		          yourself.
+	childB := OPUMLMetaGenTestDouble new
+		          ownedElements: { grandChild };
+		          yourself.
+	root := elementClass new
+		        ownedElements: {
+				        childA.
+				        childB };
+		        yourself.
+	grandChild ownedElements: { root }.
+
+	self assert: root allOwnedElements equals: {
+			childA.
+			childB.
+			grandChild }.
+	self assert: root allOwnedElements class identicalTo: Array
+]
+
+{ #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testEnumerationLiteralAndParameterTemplates [
+
+	| literalClass enum literal parameterClass parameter |
+	literalClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenEnumerationLiteralTemplate withAccessors: #( #enumeration ).
+	enum := OPUMLMetaGenTestDouble new.
+	literal := literalClass new
+		           enumeration: enum;
+		           yourself.
+	self assert: literal generateclassifier identicalTo: enum.
+
+	parameterClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenParameterTemplate withAccessors: #( #defaultValue ).
+	parameter := parameterClass new.
+	self assert: parameter generatedefault identicalTo: nil.
+	parameter defaultValue: (OPUMLMetaGenTestDouble new
+			 stringValue: 'hello';
+			 yourself).
+	self assert: parameter generatedefault equals: 'hello'
 ]
 
 { #category : 'tests' }
@@ -171,6 +342,19 @@ OPUMLMetaGenTemplateTest >> testExtensionEndTemplate [
 			 integerValue: 1;
 			 yourself).
 	self assert: extensionEnd lowerBound equals: 1
+]
+
+{ #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testExtensionEndTemplateLower [
+
+	| extensionEndClass extensionEnd |
+	extensionEndClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenExtensionEndTemplate withAccessors: #( #lowerValue ).
+	extensionEnd := extensionEndClass new.
+	self assert: extensionEnd generatelower equals: 0.
+	extensionEnd lowerValue: (OPUMLMetaGenTestDouble new
+			 integerValue: 1;
+			 yourself).
+	self assert: extensionEnd generatelower equals: 1
 ]
 
 { #category : 'tests' }
@@ -232,6 +416,7 @@ OPUMLMetaGenTemplateTest >> testImplementedMethods [
 	self
 		assertCollection: (OPUMLMetaGenClassifierTemplate new implementedMethods collect: #key)
 		hasSameElements: #( #allAttributes #allParents #general #parents ).
+	self assertCollection: (OPUMLMetaGenElementTemplate new implementedMethods collect: #key) hasSameElements: #( #allOwnedElements ).
 	self
 		assertCollection: (OPUMLMetaGenExtensionTemplate new implementedMethods collect: #key)
 		hasSameElements: #( #isRequired #metaclass #metaclassEnd ).
@@ -354,6 +539,74 @@ OPUMLMetaGenTemplateTest >> testPackageTemplate [
 ]
 
 { #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testPackageTemplateDerivedPluralGettersAndNestingPackage [
+
+	| packageClass umlPackage nestedPackage stereotype typeOnly comment outerPackage secondOuterPackage |
+	packageClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenPackageTemplate withAccessors: #( #packagedElements
+	                   #owner ).
+	packageClass compile: 'identity ^ self'.
+	packageClass compile: 'nestingPackage ^ self generatenestingPackage'.
+	nestedPackage := OPUMLMetaGenTestDouble new
+		                 kinds: #( #Package );
+		                 yourself.
+	stereotype := OPUMLMetaGenTestDouble new
+		              kinds: #( #Stereotype #Type );
+		              yourself.
+	typeOnly := OPUMLMetaGenTestDouble new
+		            kinds: #( #Type );
+		            yourself.
+	comment := OPUMLMetaGenTestDouble new
+		           kinds: #( #Comment );
+		           yourself.
+	umlPackage := packageClass new
+		              packagedElements: {
+				              nestedPackage.
+				              stereotype.
+				              typeOnly.
+				              comment };
+		              yourself.
+
+	self assert: umlPackage generatenestedPackages equals: { nestedPackage }.
+	self assert: umlPackage generateownedStereotypes equals: { stereotype }.
+	self assert: umlPackage generateownedTypes equals: {
+			stereotype.
+			typeOnly }.
+	self assert: umlPackage generateownedTypes class identicalTo: Array.
+
+	outerPackage := OPUMLMetaGenTestDouble new
+		                kinds: #( #Package );
+		                packagedElements: OrderedCollection new;
+		                yourself.
+	secondOuterPackage := OPUMLMetaGenTestDouble new
+		                      kinds: #( #Package );
+		                      packagedElements: OrderedCollection new;
+		                      yourself.
+	self assert: umlPackage generatenestingPackage identicalTo: nil.
+	umlPackage owner: comment.
+	self assert: umlPackage generatenestingPackage identicalTo: nil.
+	umlPackage owner: nil.
+
+	umlPackage generatenestingPackage: outerPackage.
+	self assert: outerPackage packagedElements asArray equals: { umlPackage }.
+	umlPackage owner: outerPackage.
+	self assert: umlPackage generatenestingPackage identicalTo: outerPackage.
+
+	umlPackage generatenestingPackage: outerPackage.
+	self assert: outerPackage packagedElements asArray equals: { umlPackage }.
+
+	umlPackage generatenestingPackage: secondOuterPackage.
+	self assertEmpty: outerPackage packagedElements.
+	self assert: secondOuterPackage packagedElements asArray equals: { umlPackage }.
+	umlPackage owner: secondOuterPackage.
+
+	umlPackage generatenestingPackage: nil.
+	self assertEmpty: secondOuterPackage packagedElements.
+
+	umlPackage generatenestingPackage: nil.
+	self assertEmpty: secondOuterPackage packagedElements
+]
+
+{ #category : 'tests' }
 OPUMLMetaGenTemplateTest >> testPropertyTemplate [
 
 	| propertyClass property otherProperty thirdProperty association generator isCompositeBody cbClass operation |
@@ -438,16 +691,48 @@ OPUMLMetaGenTemplateTest >> testPropertyTemplatePrintOn [
 ]
 
 { #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testStereotypeTemplateProfile [
+
+	| stereotypeClass profile subPackage plainPackage stereotype |
+	stereotypeClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenStereotypeTemplate withAccessors: #( #owner ).
+	profile := OPUMLMetaGenTestDouble new
+		           kinds: #( #Profile #Package );
+		           yourself.
+	subPackage := OPUMLMetaGenTestDouble new
+		              kinds: #( #Package );
+		              owner: profile;
+		              yourself.
+	plainPackage := OPUMLMetaGenTestDouble new
+		                kinds: #( #Package );
+		                yourself.
+	stereotype := stereotypeClass new.
+
+	self assert: stereotype generateprofile identicalTo: nil.
+	stereotype owner: plainPackage.
+	self assert: stereotype generateprofile identicalTo: nil.
+	stereotype owner: profile.
+	self assert: stereotype generateprofile identicalTo: profile.
+	stereotype owner: subPackage.
+	self assert: stereotype generateprofile identicalTo: profile
+]
+
+{ #category : 'tests' }
 OPUMLMetaGenTemplateTest >> testSupportedClasses [
 
 	self assert: OPUMLMetaGenAssociationTemplate new supportedClasses equals: #( #Association ).
+	self assert: OPUMLMetaGenClassTemplate new supportedClasses equals: #( #Class ).
 	self assert: OPUMLMetaGenClassifierTemplate new supportedClasses equals: #( #Classifier ).
+	self assert: OPUMLMetaGenElementTemplate new supportedClasses equals: #( #Element ).
+	self assert: OPUMLMetaGenEnumerationLiteralTemplate new supportedClasses equals: #( #EnumerationLiteral ).
 	self assert: OPUMLMetaGenExtensionTemplate new supportedClasses equals: #( #Extension ).
 	self assert: OPUMLMetaGenExtensionEndTemplate new supportedClasses equals: #( #ExtensionEnd ).
 	self assert: OPUMLMetaGenGeneralizationTemplate new supportedClasses equals: #( #Generalization ).
 	self assert: OPUMLMetaGenMultiplicityElementTemplate new supportedClasses equals: #( #MultiplicityElement ).
 	self assert: OPUMLMetaGenPackageTemplate new supportedClasses equals: #( #Package ).
+	self assert: OPUMLMetaGenParameterTemplate new supportedClasses equals: #( #Parameter ).
 	self assert: OPUMLMetaGenPropertyTemplate new supportedClasses equals: #( #Property ).
+	self assert: OPUMLMetaGenStereotypeTemplate new supportedClasses equals: #( #Stereotype ).
+	self assert: OPUMLMetaGenTypeTemplate new supportedClasses equals: #( #Type ).
 	self
 		assertCollection: OPUMLMetamodelGeneratorValuesTemplates new supportedClasses
 		hasSameElements:
@@ -472,4 +757,49 @@ OPUMLMetaGenTemplateTest >> testSupports [
 	self
 		deny: (OPUMLMetamodelGeneratorValuesTemplates new supportsClass: 'UseMethodPerAccessor')
 		description: 'OPUMLMetamodelGeneratorValuesTemplates must not support deleted UseMethodPerAccessor'
+]
+
+{ #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testTypeTemplatePackage [
+
+	| typeClass umlType nonPackageOwner packageA packageB |
+	typeClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenTypeTemplate withAccessors: #( #owner ).
+	typeClass compile: 'identity ^ self'.
+	typeClass compile: 'package ^ self generatepackage'.
+	nonPackageOwner := OPUMLMetaGenTestDouble new
+		                   kinds: #( #Class );
+		                   yourself.
+	packageA := OPUMLMetaGenTestDouble new
+		            kinds: #( #Package );
+		            packagedElements: OrderedCollection new;
+		            yourself.
+	packageB := OPUMLMetaGenTestDouble new
+		            kinds: #( #Package );
+		            packagedElements: OrderedCollection new;
+		            yourself.
+	umlType := typeClass new.
+
+	self assert: umlType generatepackage identicalTo: nil.
+	umlType owner: nonPackageOwner.
+	self assert: umlType generatepackage identicalTo: nil.
+	umlType owner: nil.
+
+	umlType generatepackage: packageA.
+	self assert: packageA packagedElements asArray equals: { umlType }.
+	umlType owner: packageA.
+	self assert: umlType generatepackage identicalTo: packageA.
+
+	umlType generatepackage: packageA.
+	self assert: packageA packagedElements asArray equals: { umlType }.
+
+	umlType generatepackage: packageB.
+	self assertEmpty: packageA packagedElements.
+	self assert: packageB packagedElements asArray equals: { umlType }.
+	umlType owner: packageB.
+
+	umlType generatepackage: nil.
+	self assertEmpty: packageB packagedElements.
+
+	umlType generatepackage: nil.
+	self assertEmpty: packageB packagedElements
 ]

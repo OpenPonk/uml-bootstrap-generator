@@ -102,63 +102,151 @@ OPUMLMetamodelGeneratorTest >> testAddAccessingDelegationMethods [
 ]
 
 { #category : 'tests - generating - attributes' }
+OPUMLMetamodelGeneratorTest >> testAddAttributeDerivedUnionOwnerAndNamespace [
+
+	| elementClass namedElementClass |
+	elementClass := CBClass new.
+	generator addAttribute: (self attribute: 'owner' inClass: 'Element') to: elementClass.
+	self assertEmpty: elementClass instanceVariables.
+	self assert: elementClass selectors equals: #( #owner ).
+	self assertMethod: (elementClass methodNamed: #owner) source equals: 'owner
+	"The Element that owns this Element."
+	^ self identity compositeOwner'.
+
+	namedElementClass := CBClass new.
+	generator addAttribute: (self attribute: 'namespace' inClass: 'NamedElement') to: namedElementClass.
+	self assertEmpty: namedElementClass instanceVariables.
+	self assert: namedElementClass selectors equals: #( #namespace ).
+	self assertMethod: (namedElementClass methodNamed: #namespace) source equals: 'namespace
+	"Specifies the Namespace that owns the NamedElement."
+	self identity compositeOwnerIsNamespaceMember ifTrue: [ ^ self identity compositeOwner ].
+	^ nil'
+]
+
+{ #category : 'tests - generating - attributes' }
+OPUMLMetamodelGeneratorTest >> testAddAttributeInverseIndexAndDerivedNonUnion [
+
+	| vertexClass transitionClass namedElementClass namespaceClass typeClass |
+	vertexClass := CBClass new.
+	generator addAttribute: (self attribute: 'incoming' inClass: 'Vertex') to: vertexClass.
+	self assert: vertexClass instanceVariables equals: #( #incomings ).
+	self assertCollection: vertexClass selectors hasSameElements: #( #basicIncomings #incomings ).
+	self assert: (vertexClass methodNamed: #basicIncomings) protocolName equals: 'private - inverse links'.
+	self assertMethod: (vertexClass methodNamed: #incomings) source equals: 'incomings
+	"Specifies the Transitions entering this Vertex."
+	^ self basicIncomings asArray'.
+	self assertMethod: (vertexClass methodNamed: #basicIncomings) source equals: 'basicIncomings
+	^ incomings ifNil: [ incomings := OPUMLToManyLinks on: self identity opposite: #target: ]'.
+
+	transitionClass := CBClass new.
+	generator addAttribute: (self attribute: 'target' inClass: 'Transition') to: transitionClass.
+	self assertMethod: (transitionClass methodNamed: #target:) source equals: 'target: aVertex
+	"Designates the target Vertex that is reached when the Transition is taken."
+	| anOldTarget |
+	anOldTarget := target.
+	target := aVertex.
+	(OPUMLToOneLink on: self identity slot: #target:)
+		oppositeToMany: #basicIncomings;
+		updateFrom: anOldTarget to: target'.
+
+	namedElementClass := CBClass new.
+	generator addAttribute: (self attribute: 'qualifiedName' inClass: 'NamedElement') to: namedElementClass.
+	generator addAttribute: (self attribute: 'clientDependency' inClass: 'NamedElement') to: namedElementClass.
+	self assert: namedElementClass instanceVariables equals: #( #clientDependencies ).
+	self assertCollection: namedElementClass selectors hasSameElements: #( #qualifiedName #clientDependencies #clientDependencies: ).
+	self assertMethod: (namedElementClass methodNamed: #qualifiedName) source equals: 'qualifiedName
+	"A name that allows the NamedElement to be identified within a hierarchy of nested Namespaces. It is constructed from the names of the containing Namespaces starting at the root of the hierarchy and ending with the name of the NamedElement itself."
+	^ nil'.
+
+	namespaceClass := CBClass new.
+	generator addAttribute: (self attribute: 'importedMember' inClass: 'Namespace') to: namespaceClass.
+	self assertEmpty: namespaceClass instanceVariables.
+	self assert: namespaceClass selectors equals: #( #importedMembers ).
+	self assertMethod: (namespaceClass methodNamed: #importedMembers) source equals: 'importedMembers
+	"References the PackageableElements that are members of this Namespace as a result of either PackageImports or ElementImports."
+	^ #(  )'.
+
+	typeClass := CBClass new.
+	generator addAttribute: (self attribute: 'package' inClass: 'Type') to: typeClass.
+	self assertEmpty: typeClass instanceVariables.
+	self assertEmpty: typeClass selectors
+]
+
+{ #category : 'tests - generating - attributes' }
 OPUMLMetamodelGeneratorTest >> testAddAttributeManyToMany [
+
 	| class attribute |
 	class := CBClass new.
 	attribute := self attribute: 'generalization' inClass: 'GeneralizationSet'.
 	generator addAttribute: attribute to: class.
-	self assert: class instanceVariables equals: #(generalizations).
-	self assert: class selectors equals: #(generalizations generalizations:).
-	self
-		assertMethod: class methods first source
-		equals:
-			'generalizations
+	self assert: class instanceVariables equals: #( #generalizations ).
+	self assert: class selectors equals: #( #generalizations #generalizations: ).
+	self assertMethod: class methods first source equals: 'generalizations
 	"Designates the instances of Generalization that are members of this GeneralizationSet."
 	^ generalizations ifNil: [ generalizations := OPUMLManyToManyLinks on: self identity opposite: #generalizationSets ]'.
-	self
-		assertMethod: class methods second source
-		equals:
-			'generalizations: aGeneralization
+	self assertMethod: class methods second source equals: 'generalizations: aGeneralization
 	"Designates the instances of Generalization that are members of this GeneralizationSet."
-	self generalizations removeAll; addAll: aGeneralization'
+	self generalizations replaceAllWith: aGeneralization'
 ]
 
 { #category : 'tests - generating - attributes' }
 OPUMLMetamodelGeneratorTest >> testAddAttributeManyToNone [
+
 	| class attribute |
 	class := CBClass new.
 	attribute := self attribute: 'ownedComment' inClass: 'Element'.
 	generator addAttribute: attribute to: class.
-	self assert: class instanceVariables equals: #(ownedComments).
-	self assert: class selectors equals: #(ownedComments ownedComments:).
+	self assert: class instanceVariables equals: #( #ownedComments ).
+	self assert: class selectors equals: #( #ownedComments #ownedComments: ).
 	self assertMethod: class methods first source equals: 'ownedComments
 	"The Comments owned by this Element."
-	^ ownedComments ifNil: [ ownedComments := OrderedCollection new ]'.
-self assertMethod: class methods second source equals: 'ownedComments: aComment
+	^ ownedComments ifNil: [
+			  ownedComments := (OPUMLToManyLinks on: self identity)
+				                   slotSelector: #ownedComments;
+				                   beComposite;
+				                   yourself ]'.
+	self assertMethod: class methods second source equals: 'ownedComments: aComment
 	"The Comments owned by this Element."
-	ownedComments := aComment'
+	self ownedComments replaceAllWith: aComment'
+]
+
+{ #category : 'tests - generating - attributes' }
+OPUMLMetamodelGeneratorTest >> testAddAttributeManyToNonePlainCollection [
+
+	| class attribute |
+	class := CBClass new.
+	attribute := self attribute: 'annotatedElement' inClass: 'Comment'.
+	generator addAttribute: attribute to: class.
+	self assert: class instanceVariables equals: #( #annotatedElements ).
+	self assert: class selectors equals: #( #annotatedElements #annotatedElements: ).
+	self assertMethod: class methods first source equals: 'annotatedElements
+	"References the Element(s) being commented."
+	^ annotatedElements ifNil: [ annotatedElements := OrderedCollection new ]'.
+	self assertMethod: class methods second source equals: 'annotatedElements: anElement
+	"References the Element(s) being commented."
+	annotatedElements := anElement'
 ]
 
 { #category : 'tests - generating - attributes' }
 OPUMLMetamodelGeneratorTest >> testAddAttributeManyToOne [
+
 	| class attribute |
 	class := CBClass new.
 	attribute := self attribute: 'datatype' inClass: 'Property'.
 	generator addAttribute: attribute to: class.
-	self assert: class instanceVariables equals: #(datatype).
-	self assert: class selectors equals: #(datatype datatype:).
-	self
-		assertMethod: class methods first source
-		equals:
-			'datatype
+	self assert: class instanceVariables equals: #( #datatype ).
+	self assert: class selectors equals: #( #datatype #datatype: ).
+	self assertMethod: class methods first source equals: 'datatype
 	"The DataType that owns this Property, if any."
 	^ datatype'.
-	self
-		assertMethod: class methods second source
-		equals:
-			'datatype: aDataType
+	self assertMethod: class methods second source equals: 'datatype: aDataType
 	"The DataType that owns this Property, if any."
-	datatype := OPUMLToOneLink on: self identity update: #ownedAttributes from: datatype to: aDataType'
+	| anOldDatatype |
+	anOldDatatype := datatype.
+	datatype := aDataType.
+	(OPUMLToOneLink on: self identity slot: #datatype:)
+		oppositeToMany: #ownedAttributes;
+		updateFrom: anOldDatatype to: datatype'
 ]
 
 { #category : 'tests - generating - attributes' }
@@ -173,25 +261,47 @@ OPUMLMetamodelGeneratorTest >> testAddAttributeNamedClass [
 ]
 
 { #category : 'tests - generating - attributes' }
+OPUMLMetamodelGeneratorTest >> testAddAttributeNonNavigableCompositeNamespaceMember [
+
+	| class attribute |
+	class := CBClass new.
+	attribute := self attribute: 'packagedElement' inClass: 'Package'.
+	generator addAttribute: attribute to: class.
+	self assert: class instanceVariables equals: #( #packagedElements ).
+	self assert: class selectors equals: #( #packagedElements #packagedElements: ).
+	self assertMethod: class methods first source equals: 'packagedElements
+	"Specifies the packageable elements that are owned by this Package."
+	^ packagedElements ifNil: [
+			  packagedElements := (OPUMLToManyLinks on: self identity)
+				                      slotSelector: #packagedElements;
+				                      beComposite;
+				                      beNamespaceMember;
+				                      yourself ]'.
+	self assertMethod: class methods second source equals: 'packagedElements: aPackageableElement
+	"Specifies the packageable elements that are owned by this Package."
+	self packagedElements replaceAllWith: aPackageableElement'
+]
+
+{ #category : 'tests - generating - attributes' }
 OPUMLMetamodelGeneratorTest >> testAddAttributeOneToMany [
+
 	| class attribute |
 	class := CBClass new.
 	attribute := self attribute: 'ownedAttribute' inClass: 'DataType'.
 	generator addAttribute: attribute to: class.
-	self assert: class instanceVariables equals: #(ownedAttributes).
-	self assert: class selectors equals: #(ownedAttributes ownedAttributes:).
-	self
-		assertMethod: class methods first source
-		equals:
-			'ownedAttributes
+	self assert: class instanceVariables equals: #( #ownedAttributes ).
+	self assert: class selectors equals: #( #ownedAttributes #ownedAttributes: ).
+	self assertMethod: class methods first source equals: 'ownedAttributes
 	"The attributes owned by the DataType."
-	^ ownedAttributes ifNil: [ ownedAttributes := OPUMLToManyLinks on: self identity opposite: #datatype: ]'.
-	self
-		assertMethod: class methods second source
-		equals:
-			'ownedAttributes: aProperty
+	^ ownedAttributes ifNil: [
+			  ownedAttributes := (OPUMLToManyLinks on: self identity opposite: #datatype:)
+				                     slotSelector: #ownedAttributes;
+				                     beComposite;
+				                     beNamespaceMember;
+				                     yourself ]'.
+	self assertMethod: class methods second source equals: 'ownedAttributes: aProperty
 	"The attributes owned by the DataType."
-	self ownedAttributes removeAll; addAll: aProperty'
+	self ownedAttributes replaceAllWith: aProperty'
 ]
 
 { #category : 'tests - generating - attributes' }
@@ -212,27 +322,114 @@ self assertMethod: class methods second source equals: 'instance: anInstanceSpec
 
 { #category : 'tests - generating - attributes' }
 OPUMLMetamodelGeneratorTest >> testAddAttributeOneToOne [
+
 	| class attribute |
 	class := CBClass new.
 	attribute := self attribute: 'parameteredElement' inClass: 'TemplateParameter'.
 	generator addAttribute: attribute to: class.
-	self assert: class instanceVariables equals: #(parameteredElement).
-	self assert: class selectors equals: #(parameteredElement parameteredElement:).
-	self
-		assertMethod: class methods first source
-		equals:
-			'parameteredElement
+	self assert: class instanceVariables equals: #( #parameteredElement ).
+	self assert: class selectors equals: #( #parameteredElement #parameteredElement: ).
+	self assertMethod: class methods first source equals: 'parameteredElement
 	"The ParameterableElement exposed by this TemplateParameter."
 	^ parameteredElement'.
-	self
-		assertMethod: class methods second source
-		equals:
-			'parameteredElement: aParameterableElement
+	self assertMethod: class methods second source equals: 'parameteredElement: aParameterableElement
 	"The ParameterableElement exposed by this TemplateParameter."
-	|anOldParameteredElement|
+	| anOldParameteredElement |
 	anOldParameteredElement := parameteredElement.
 	parameteredElement := aParameterableElement.
-	OPUMLToOneLink on: self identity thisSelector: #parameteredElement otherSelector: #templateParameter updateFrom: anOldParameteredElement to: parameteredElement'
+	(OPUMLToOneLink on: self identity slot: #parameteredElement:)
+		oppositeToOne: #templateParameter:;
+		updateFrom: anOldParameteredElement to: parameteredElement'
+]
+
+{ #category : 'tests - generating - attributes' }
+OPUMLMetamodelGeneratorTest >> testAddAttributeRedefinedAliases [
+
+	| extensionClass sequenceNodeClass rtsClass |
+	extensionClass := CBClass new.
+	generator addAttribute: (self attribute: 'ownedEnd' inClass: 'Extension') to: extensionClass.
+	self assertEmpty: extensionClass instanceVariables.
+	self assert: extensionClass selectors equals: #( #ownedEnd #ownedEnd: ).
+	self assertMethod: (extensionClass methodNamed: #ownedEnd) source equals: 'ownedEnd
+	"References the end of the extension that is typed by a Stereotype."
+	^ self ownedEnds ifEmpty: [ nil ] ifNotEmpty: [ :items | items first ]'.
+	self assertMethod: (extensionClass methodNamed: #ownedEnd:) source equals: 'ownedEnd: anExtensionEnd
+	"References the end of the extension that is typed by a Stereotype."
+	self ownedEnds: (anExtensionEnd ifNil: [ #(  ) ] ifNotNil: [ { anExtensionEnd } ])'.
+
+	sequenceNodeClass := CBClass new.
+	generator addAttribute: (self attribute: 'executableNode' inClass: 'SequenceNode') to: sequenceNodeClass.
+	self assertEmpty: sequenceNodeClass instanceVariables.
+	self assert: sequenceNodeClass selectors equals: #( #executableNodes #executableNodes: ).
+	self assertMethod: (sequenceNodeClass methodNamed: #executableNodes) source equals: 'executableNodes
+	"The ordered set of ExecutableNodes to be sequenced."
+	^ self nodes'.
+	self assertMethod: (sequenceNodeClass methodNamed: #executableNodes:) source equals: 'executableNodes: anExecutableNode
+	"The ordered set of ExecutableNodes to be sequenced."
+	self nodes: anExecutableNode'.
+
+	rtsClass := CBClass new.
+	generator addAttribute: (self attribute: 'classifier' inClass: 'RedefinableTemplateSignature') to: rtsClass.
+	self assertEmpty: rtsClass instanceVariables.
+	self assert: rtsClass selectors equals: #( #classifier #classifier: ).
+	self assertMethod: (rtsClass methodNamed: #classifier) source equals: 'classifier
+	"The Classifier that owns this RedefinableTemplateSignature."
+	^ self template'.
+	self assertMethod: (rtsClass methodNamed: #classifier:) source equals: 'classifier: aClassifier
+	"The Classifier that owns this RedefinableTemplateSignature."
+	self template: aClassifier'
+]
+
+{ #category : 'tests - generating - attributes' }
+OPUMLMetamodelGeneratorTest >> testAddAttributeSingleValuedCompositeAndSubsets [
+
+	| constraintClass operationClass realizationClass propertyClass |
+	constraintClass := CBClass new.
+	generator addAttribute: (self attribute: 'specification' inClass: 'Constraint') to: constraintClass.
+	self assertMethod: (constraintClass methodNamed: #specification:) source equals: 'specification: aValueSpecification
+	"A condition that must be true when evaluated in order for the Constraint to be satisfied."
+	| anOldSpecification |
+	anOldSpecification := specification.
+	specification := aValueSpecification.
+	(OPUMLToOneLink on: self identity slot: #specification:)
+		beComposite;
+		updateFrom: anOldSpecification to: specification'.
+
+	operationClass := CBClass new.
+	generator addAttribute: (self attribute: 'bodyCondition' inClass: 'Operation') to: operationClass.
+	self assertMethod: (operationClass methodNamed: #bodyCondition:) source equals: 'bodyCondition: aConstraint
+	"An optional Constraint on the result values of an invocation of this Operation."
+	| anOldBodyCondition |
+	anOldBodyCondition := bodyCondition.
+	bodyCondition := aConstraint.
+	(OPUMLToOneLink on: self identity slot: #bodyCondition:)
+		beComposite;
+		beNamespaceMember;
+		supersetSelectors: #( #ownedRules );
+		updateFrom: anOldBodyCondition to: bodyCondition'.
+
+	realizationClass := CBClass new.
+	generator addAttribute: (self attribute: 'contract' inClass: 'InterfaceRealization') to: realizationClass.
+	self assertMethod: (realizationClass methodNamed: #contract:) source equals: 'contract: anInterface
+	"References the Interface specifying the conformance contract."
+	| anOldContract |
+	anOldContract := contract.
+	contract := anInterface.
+	(OPUMLToOneLink on: self identity slot: #contract:)
+		supersetSelectors: #( #suppliers );
+		updateFrom: anOldContract to: contract'.
+
+	propertyClass := CBClass new.
+	generator addAttribute: (self attribute: 'owningAssociation' inClass: 'Property') to: propertyClass.
+	self assertMethod: (propertyClass methodNamed: #owningAssociation:) source equals: 'owningAssociation: anAssociation
+	"The owning association of this property, if any."
+	| anOldOwningAssociation |
+	anOldOwningAssociation := owningAssociation.
+	owningAssociation := anAssociation.
+	(OPUMLToOneLink on: self identity slot: #owningAssociation:)
+		oppositeToMany: #ownedEnds;
+		supersetSelectors: #( #association: );
+		updateFrom: anOldOwningAssociation to: owningAssociation'
 ]
 
 { #category : 'tests - generating - attributes' }
@@ -538,6 +735,143 @@ OPUMLMetamodelGeneratorTest >> testAttributeName [
 		equals: 'ownedComments'
 ]
 
+{ #category : 'tests - generating' }
+OPUMLMetamodelGeneratorTest >> testBuildClassesDelegationPrecedenceAndSubsetTargets [
+
+	| built activityClass actionInputPinClass byClassName selectorsOf |
+	built := generator buildClasses.
+	activityClass := built at: 'Activity'.
+	actionInputPinClass := built at: 'ActionInputPin'.
+
+	self assert: (activityClass methodNamed: #ownedAttributes) protocolName equals: 'accessing - Class'.
+	self assert: (activityClass methodNamed: #visibility) protocolName equals: 'accessing - PackageableElement'.
+	self assert: (activityClass methodNamed: #isAbstract) protocolName equals: 'accessing - Class'.
+	self assert: (activityClass methodNamed: #templateParameter) protocolName equals: 'accessing - Classifier'.
+	self assert: (actionInputPinClass methodNamed: #upperBound) protocolName equals: 'operations - MultiplicityElement'.
+
+	byClassName := Dictionary new.
+	built valuesDo: [ :each | byClassName at: each name asSymbol put: each ].
+	selectorsOf := [ :cbClass |
+		               | set current |
+		               set := IdentitySet new.
+		               current := cbClass.
+		               [ current isNotNil ] whileTrue: [
+				               set addAll: current selectors.
+				               current := byClassName at: current parent asSymbol ifAbsent: [ nil ] ].
+		               set ].
+	built valuesDo: [ :cbClass |
+			| allSelectors |
+			allSelectors := selectorsOf value: cbClass.
+			cbClass methods do: [ :method |
+					| ast |
+					ast := OCParser parseMethod: method source.
+					method protocolName = 'subsetting' ifTrue: [
+							ast allChildren select: #isLiteralArray thenDo: [ :literalArray |
+									literalArray value do: [ :symbol |
+											self assert: (allSelectors includes: symbol) description: (String streamContents: [ :stream |
+														 stream << cbClass name.
+														 stream << ' subsetSelectorsFor: missing #'.
+														 stream << symbol ]).
+											symbol numArgs = 1 ifTrue: [
+													self assert: (allSelectors includes: symbol allButLast asSymbol) description: (String streamContents: [ :stream |
+																 stream << cbClass name.
+																 stream << ' subsetSelectorsFor: missing getter for #'.
+																 stream << symbol ]) ] ] ] ].
+					ast allChildren do: [ :node |
+							(node isMessage and: [ node selector = #supersetSelectors: ]) ifTrue: [
+									node arguments first value do: [ :symbol |
+											self assert: (allSelectors includes: symbol) description: (String streamContents: [ :stream |
+														 stream << cbClass name.
+														 stream << ' supersetSelectors: missing #'.
+														 stream << symbol ]) ] ] ] ] ]
+]
+
+{ #category : 'tests - generating' }
+OPUMLMetamodelGeneratorTest >> testBuildClassesDerivedUnionsSubsetSelectorsAndFullParse [
+
+	| built elementClass commentClass classClass associationClass associationClassClass extensionClass propertyClass operationClass profileClass stateClass packageClass stereotypeClass extensionEndClass |
+	built := generator buildClasses.
+	elementClass := built at: 'Element'.
+	commentClass := built at: 'Comment'.
+	classClass := built at: 'Class'.
+	associationClass := built at: 'Association'.
+	associationClassClass := built at: 'AssociationClass'.
+	extensionClass := built at: 'Extension'.
+	propertyClass := built at: 'Property'.
+	operationClass := built at: 'Operation'.
+	profileClass := built at: 'Profile'.
+	stateClass := built at: 'State'.
+	packageClass := built at: 'Package'.
+	stereotypeClass := built at: 'Stereotype'.
+	extensionEndClass := built at: 'ExtensionEnd'.
+
+	self assert: (elementClass selectors includes: #allOwnedElements) description: 'Element must define allOwnedElements'.
+	self deny: (elementClass selectors includes: #owner:) description: 'Element must not define owner: setter'.
+	self deny: (elementClass selectors includes: #ownedElements:) description: 'Element must not define ownedElements: setter'.
+	self
+		deny: (commentClass selectors includes: #ownedElements)
+		description: 'Comment must inherit Element>>#ownedElements without a redundant override'.
+	self assertMethod: (classClass methodNamed: #attributes) source equals: 'attributes
+	"All of the Properties that are direct (i.e., not inherited or imported) attributes of the Classifier."
+	self == self identity ifFalse: [ ^ self identity attributes ].
+	^ self ownedAttributes asArray'.
+	self assertMethod: (associationClass methodNamed: #relatedElements) source equals: 'relatedElements
+	"Specifies the elements related by the Relationship."
+	self == self identity ifFalse: [ ^ self identity relatedElements ].
+	^ self endTypes asArray'.
+	self assertMethod: (propertyClass methodNamed: #featuringClassifier) source equals: 'featuringClassifier
+	"The Classifiers that have this Feature as a feature."
+	self == self identity ifFalse: [ ^ self identity featuringClassifier ].
+	self datatype ifNotNil: [ :value | ^ value ].
+	self interface ifNotNil: [ :value | ^ value ].
+	self owningAssociation ifNotNil: [ :value | ^ value ].
+	^ self owningClass'.
+	self assert: (extensionClass selectors includes: #ownedEnd) description: 'Extension must define ownedEnd'.
+	self assert: (extensionClass selectors includes: #ownedEnds) description: 'Extension must keep delegated ownedEnds'.
+	self assert: (extensionClass selectors includes: #features) description: 'Extension must define derived union features'.
+	self assertMethod: (extensionClass methodNamed: #features) source equals: 'features
+	"Specifies each Feature directly defined in the classifier. Note that there may be members of the Classifier that are of the type Feature but are not included, e.g., inherited features."
+	self == self identity ifFalse: [ ^ self identity features ].
+	^ self ownedEnd ifNil: [ #(  ) ] ifNotNil: [ :value | { value } ]'.
+
+	self assertMethod: (operationClass methodNamed: #subsetSelectorsFor:) source equals: 'subsetSelectorsFor: aSlotSelector
+	aSlotSelector == #ownedRules ifTrue: [ ^ #( #bodyCondition: #postconditions #preconditions ) ].
+	aSlotSelector == #templateParameter: ifTrue: [ ^ #( #owningTemplateParameter: ) ].
+	^ #(  )'.
+	self assert: (operationClass methodNamed: #subsetSelectorsFor:) protocolName equals: 'subsetting'.
+	self
+		assert: (associationClassClass selectors includes: #subsetSelectorsFor:)
+		description: 'AssociationClass must define subsetSelectorsFor:'.
+	self assert: (profileClass selectors includes: #subsetSelectorsFor:) description: 'Profile must define subsetSelectorsFor:'.
+	self deny: (commentClass selectors includes: #subsetSelectorsFor:) description: 'Comment has no concrete subsets'.
+
+	self
+		assert: (stateClass selectors includes: #basicIncomings)
+		description: 'State must delegate private inverse-index helper basicIncomings'.
+	self assert: (stateClass methodNamed: #basicIncomings) protocolName equals: 'private - Vertex'.
+	self deny: (stateClass selectors includes: #incomings:) description: 'State must not define read-only incomings: setter'.
+
+	self assert: (packageClass selectors includes: #ownedTypes) description: 'Package must define derived ownedTypes'.
+	self deny: (packageClass selectors includes: #ownedTypes:) description: 'Package must not define ownedTypes: setter'.
+	self assert: (packageClass selectors includes: #nestingPackage:) description: 'Package must define nestingPackage:'.
+	self
+		deny: (packageClass instanceVariables includes: #nestingPackage)
+		description: 'Package must not store a separate nestingPackage ivar'.
+	self assert: (stereotypeClass selectors includes: #profile) description: 'Stereotype must define derived profile'.
+	self deny: (stereotypeClass selectors includes: #profile:) description: 'Stereotype must not define profile: setter'.
+	self assertMethod: (extensionEndClass methodNamed: #lower) source equals: 'lower
+	"This redefinition changes the default multiplicity of association ends, since model elements are usually extended by 0 or 1 instance of the extension stereotype."
+	^ self lowerBound'.
+
+	built valuesDo: [ :eachClass |
+			eachClass methods do: [ :eachMethod |
+				self
+					assert: (OCParser parseMethod: eachMethod source) isMethod
+					description: 'Every generated instance method must parse cleanly' ].
+			eachClass metaMethods do: [ :eachMethod |
+				self assert: (OCParser parseMethod: eachMethod source) isMethod description: 'Every generated class method must parse cleanly' ] ]
+]
+
 { #category : 'tests - retrieving' }
 OPUMLMetamodelGeneratorTest >> testClassNameFor [
 	self assert: (generator classNameFor: 'Hello') equals: 'MBUTHello'
@@ -607,11 +941,14 @@ OPUMLMetamodelGeneratorTest >> testCreateElementMeta [
 
 { #category : 'tests - meta' }
 OPUMLMetamodelGeneratorTest >> testCreateElementMetaAttributes [
+
 	| cls |
 	cls := generator createElementMeta.
 	self
 		assert: cls instanceVariables sorted
-		equals: #(directGeneralizations sharedGeneralizations tags uuid)
+		equals:
+			#( #compositeOwner #compositeOwnerIsNamespaceMember #compositeOwnerProperty #directGeneralizations #sharedGeneralizations
+			   #tags #uuid )
 ]
 
 { #category : 'tests - meta' }
@@ -665,13 +1002,14 @@ OPUMLMetamodelGeneratorTest >> testCreateElementMetaInstanceMethods [
 	cls := generator createElementMeta.
 	self
 		assertCollection: (cls methods collect: #selector)
-		hasSameElements: #( #appliedStereotypes #applyStereotype: #hasTagAt: #identity #initialize #initializeDirectGeneralizations
-			   #initializeSharedGeneralizations #initializeWithShared: #inspectionGeneralizations: #inspectionAllProperties:
-			   #inspectionProperties: #inspectionStereotypes: #inspectionStereotypeProperties: #inspectionTags: #inspectorProperties
+		hasSameElements: #( #appliedStereotypes #applyStereotype: #basicSetCompositeOwner:property:isNamespaceMember:
+			   #compositeOwner #compositeOwnerIsNamespaceMember #compositeOwnerProperty #hasTagAt: #identity #initialize #initializeDirectGeneralizations
+			   #initializeSharedGeneralizations #initializeWithShared: #inspectionAllProperties: #inspectionGeneralizations:
+			   #inspectionProperties: #inspectionStereotypeProperties: #inspectionStereotypes: #inspectionTags: #inspectorProperties
 			   #inspectorPropertiesSelectors #isBidirectionalToOneSlotNamed: #metaElementClass #nonEmptyinspectorProperties
 			   #oclAsType: #oclClassifierNameFrom: #oclIsKindOf: #oclIsTypeOf: #postCopy #postCopyResetSliceSlots #postCopySliceWithShared:
 			   #postCopySlotValue:forSlotNamed: #printAsClassifierNameOn: #printOn: #removeTagAt: #setExtensionFor:to: #stereotypeProperties
-			   #tagAt: #tagAt:ifAbsent: #tagAt:put: #tags #umlClassName #umlClassPrefix #umlMetaClass #unapplyStereotype:
+			   #subsetSelectorsFor: #tagAt: #tagAt:ifAbsent: #tagAt:put: #tags #umlClassName #umlClassPrefix #umlMetaClass #unapplyStereotype:
 			   #uuid #uuid: ).
 	self assert: (cls methodNamed: #initialize) protocolName equals: 'initialization'
 ]

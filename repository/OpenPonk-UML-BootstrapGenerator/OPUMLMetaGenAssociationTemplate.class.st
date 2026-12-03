@@ -9,6 +9,16 @@ Class {
 	#tag : 'Templates'
 }
 
+{ #category : 'accessing' }
+OPUMLMetaGenAssociationTemplate >> generateendTypes [
+	"The Classifiers that are used as types of the ends of the Association."
+
+	| result |
+	result := OrderedCollection new.
+	self memberEnds do: [ :each | each type ifNotNil: [ :endType | result addIfNotPresent: endType ] ].
+	^ result asArray
+]
+
 { #category : 'printing' }
 OPUMLMetaGenAssociationTemplate >> generateprintOn: aStream [
 

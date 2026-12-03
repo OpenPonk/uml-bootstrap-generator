@@ -93,6 +93,35 @@ OPUMLMetamodelElementTemplateTest >> testApplyAndUnapplyInheritedStereotype [
 ]
 
 { #category : 'tests' }
+OPUMLMetamodelElementTemplateTest >> testCompositeOwnershipProtocolAndInspectorExclusion [
+
+	| owner element copied |
+	owner := OPUMLMetamodelTestParentElement new.
+	element := OPUMLMetamodelTestChildElement new.
+
+	self assert: element compositeOwner identicalTo: nil.
+	self assert: element compositeOwnerProperty identicalTo: nil.
+	self deny: element compositeOwnerIsNamespaceMember description: 'Fresh element must not report namespace membership'.
+	self assert: (element subsetSelectorsFor: #memberEnds) equals: #(  ).
+
+	element basicSetCompositeOwner: owner property: #packagedElements isNamespaceMember: true.
+	self assert: element compositeOwner identicalTo: owner.
+	self assert: element compositeOwnerProperty equals: #packagedElements.
+	self assert: element compositeOwnerIsNamespaceMember description: 'Element must report true after basicSetCompositeOwner:'.
+	self
+		denyCollection: element inspectorPropertiesSelectors
+		includesAny: #( #compositeOwner #compositeOwnerProperty #compositeOwnerIsNamespaceMember ).
+
+	copied := element copy.
+	self assert: copied compositeOwner identicalTo: nil.
+	self assert: copied compositeOwnerProperty identicalTo: nil.
+	self deny: copied compositeOwnerIsNamespaceMember description: 'Copied element must clear compositeOwnerIsNamespaceMember'.
+	self assert: element compositeOwner identicalTo: owner.
+	self assert: element compositeOwnerProperty equals: #packagedElements.
+	self assert: element compositeOwnerIsNamespaceMember description: 'Copying must not detach original composite owner'
+]
+
+{ #category : 'tests' }
 OPUMLMetamodelElementTemplateTest >> testGeneratePrintAsClassifierNameOn [
 
 	| unnamedElement namedElement unnamedOutput namedOutput |

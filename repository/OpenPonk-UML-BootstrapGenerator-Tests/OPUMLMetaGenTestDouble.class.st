@@ -19,7 +19,10 @@ Class {
 		'ownedEnds',
 		'packagedElements',
 		'type',
-		'unlimitedValue'
+		'unlimitedValue',
+		'owner',
+		'ownedElements',
+		'stringValue'
 	],
 	#category : 'OpenPonk-UML-BootstrapGenerator-Tests-Templates',
 	#package : 'OpenPonk-UML-BootstrapGenerator-Tests',
@@ -72,6 +75,12 @@ OPUMLMetaGenTestDouble >> generalizations [
 OPUMLMetaGenTestDouble >> generalizations: aCollection [
 
 	generalizations := aCollection
+]
+
+{ #category : 'accessing' }
+OPUMLMetaGenTestDouble >> identity [
+
+	^ self
 ]
 
 { #category : 'accessing' }
@@ -159,6 +168,18 @@ OPUMLMetaGenTestDouble >> ownedAttributes: aCollection [
 ]
 
 { #category : 'accessing' }
+OPUMLMetaGenTestDouble >> ownedElements [
+
+	^ ownedElements ifNil: [ #(  ) ]
+]
+
+{ #category : 'accessing' }
+OPUMLMetaGenTestDouble >> ownedElements: aCollection [
+
+	ownedElements := aCollection
+]
+
+{ #category : 'accessing' }
 OPUMLMetaGenTestDouble >> ownedEnd [
 
 	^ ownedEnd
@@ -183,6 +204,18 @@ OPUMLMetaGenTestDouble >> ownedEnds: aCollection [
 ]
 
 { #category : 'accessing' }
+OPUMLMetaGenTestDouble >> owner [
+
+	^ owner
+]
+
+{ #category : 'accessing' }
+OPUMLMetaGenTestDouble >> owner: anObject [
+
+	owner := anObject
+]
+
+{ #category : 'accessing' }
 OPUMLMetaGenTestDouble >> packagedElements [
 
 	^ packagedElements
@@ -192,6 +225,18 @@ OPUMLMetaGenTestDouble >> packagedElements [
 OPUMLMetaGenTestDouble >> packagedElements: aCollection [
 
 	packagedElements := aCollection
+]
+
+{ #category : 'accessing' }
+OPUMLMetaGenTestDouble >> stringValue [
+
+	^ stringValue
+]
+
+{ #category : 'accessing' }
+OPUMLMetaGenTestDouble >> stringValue: aString [
+
+	stringValue := aString
 ]
 
 { #category : 'accessing' }

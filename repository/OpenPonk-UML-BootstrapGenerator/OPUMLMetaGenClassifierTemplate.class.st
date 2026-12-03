@@ -4,9 +4,6 @@ I provide custom Pharo template methods (such as traversing parents, general ele
 Class {
 	#name : 'OPUMLMetaGenClassifierTemplate',
 	#superclass : 'OPUMLMetaGenTemplate',
-	#instVars : [
-		'sharedGeneralizations'
-	],
 	#category : 'OpenPonk-UML-BootstrapGenerator-Templates',
 	#package : 'OpenPonk-UML-BootstrapGenerator',
 	#tag : 'Templates'
@@ -14,12 +11,10 @@ Class {
 
 { #category : 'implementation' }
 OPUMLMetaGenClassifierTemplate >> allAttributes [
+
 	| allAttributes |
 	allAttributes := OrderedCollection new.
 	allAttributes addAll: self attributes.
-	sharedGeneralizations
-		at: #Class
-		ifPresent: [ :cls | allAttributes addAll: cls ownedAttributes ].
 	self parents do: [ :each | allAttributes addAll: each allAttributes ].
 	^ (allAttributes collect: [ :each | each -> 1 ]) asOrderedDictionary keys
 ]
@@ -34,7 +29,18 @@ OPUMLMetaGenClassifierTemplate >> general [
 	^ self parents
 ]
 
+{ #category : 'accessing' }
+OPUMLMetaGenClassifierTemplate >> generategenerals [
+	"The generalizing Classifiers for this Classifier."
+
+	| result |
+	result := OrderedCollection new.
+	self generalizations do: [ :each | each general ifNotNil: [ :generalClassifier | result addIfNotPresent: generalClassifier ] ].
+	^ result asArray
+]
+
 { #category : 'implementation' }
 OPUMLMetaGenClassifierTemplate >> parents [
-	^ (self generalizations collect: #general) asSet
+
+	^ (self generalizations select: [ :each | each general isNotNil ] thenCollect: #general) asSet
 ]
