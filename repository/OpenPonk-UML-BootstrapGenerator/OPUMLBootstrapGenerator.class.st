@@ -3,13 +3,10 @@ I am the primary generator responsible for creating the foundational Pharo class
 "
 Class {
 	#name : 'OPUMLBootstrapGenerator',
-	#superclass : 'Object',
+	#superclass : 'OPUMLAbstractCodeGenerator',
 	#instVars : [
-		'classPrefix',
-		'packageName',
 		'rootClassName',
 		'sourceXmi',
-		'classes',
 		'cachedRequiredClasses'
 	],
 	#category : 'OpenPonk-UML-BootstrapGenerator-Bootstrap-Generator',
@@ -64,35 +61,6 @@ OPUMLBootstrapGenerator >> buildClasses [
 	self generatedPackages do: [ :each | self generateAssociationsInPackage: each ].
 	self generateGeneralizations: (self collectGeneralizationsInPackages: self generatedPackages).
 	self reconcileSuperclassProtocols.
-	^ classes
-]
-
-{ #category : 'changes' }
-OPUMLBootstrapGenerator >> changes [
-	| changeSet |
-	changeSet := CBChangeSet new.
-	classes do: [ :each | changeSet addClass: each ].
-	^ changeSet refactoringChanges
-]
-
-{ #category : 'retrieving' }
-OPUMLBootstrapGenerator >> classNameFor: aString [
-	^ (self classPrefix , aString) asSymbol
-]
-
-{ #category : 'accessing' }
-OPUMLBootstrapGenerator >> classPrefix [
-	^ classPrefix
-]
-
-{ #category : 'accessing' }
-OPUMLBootstrapGenerator >> classPrefix: aString [
-	classPrefix := aString
-]
-
-{ #category : 'accessing' }
-OPUMLBootstrapGenerator >> classes [
-
 	^ classes
 ]
 
@@ -236,24 +204,6 @@ OPUMLBootstrapGenerator >> createSuperclasses: aCollectionOfLayers for: aClassNa
 	cls compile: directMethod source classified: 'initialization'
 ]
 
-{ #category : 'generating' }
-OPUMLBootstrapGenerator >> createTargetPackage [
-
-	(self packageOrganizer hasPackage: self packageName) ifFalse: [
-		self packageOrganizer addPackage: self packageName ]
-]
-
-{ #category : 'generating' }
-OPUMLBootstrapGenerator >> ensureCreateClass: aName in: aTagName [
-
-	^ classes at: aName ifAbsentPut: [
-		  CBClass
-			  name: (self classNameFor: aName)
-			  parent: self rootClassName
-			  package: self packageName
-			  tag: aTagName ]
-]
-
 { #category : 'selecting' }
 OPUMLBootstrapGenerator >> generalizationsIn: aClassElement [
 	^ aClassElement containedItems select: [ :each | each xmiName = 'generalization' ]
@@ -308,8 +258,7 @@ OPUMLBootstrapGenerator >> initialize [
 	super initialize.
 	classPrefix := 'BootUML'.
 	packageName := 'OpenPonk-UML-Bootstrap'.
-	rootClassName := 'OPUMLBootstrapObject'.
-	classes := Dictionary new
+	rootClassName := 'OPUMLBootstrapObject'
 ]
 
 { #category : 'selecting' }
@@ -324,20 +273,16 @@ OPUMLBootstrapGenerator >> layeredSuperclassesFor: aKey in: aCollection [
 	^ (pairs reject: #isEmpty) reverse
 ]
 
-{ #category : 'accessing' }
-OPUMLBootstrapGenerator >> packageName [
-	^ packageName
-]
-
-{ #category : 'accessing' }
-OPUMLBootstrapGenerator >> packageName: aString [
-	packageName := aString
-]
-
 { #category : 'selecting' }
 OPUMLBootstrapGenerator >> packagesIn: anXmi [
 	^ (anXmi elementNamed: 'Package') containedItems
 		select: [ :each | each xmiName = 'packagedElement' and: [ each xmiType = 'uml:Package' ] ]
+]
+
+{ #category : 'retrieving' }
+OPUMLBootstrapGenerator >> parentFor: aClassName [
+
+	^ self rootClassName
 ]
 
 { #category : 'generating' }

@@ -3,13 +3,7 @@ I am a specialized generator that consumes a UML Profile model (represented in X
 "
 Class {
 	#name : 'OPUMLProfileGenerator',
-	#superclass : 'Object',
-	#instVars : [
-		'classPrefix',
-		'packageName',
-		'sourceModel',
-		'classes'
-	],
+	#superclass : 'OPUMLAbstractModelGenerator',
 	#category : 'OpenPonk-UML-ProfileGenerator-Profile-Generator',
 	#package : 'OpenPonk-UML-ProfileGenerator',
 	#tag : 'Profile-Generator'
@@ -76,56 +70,6 @@ OPUMLProfileGenerator >> addBodyConditionFrom: anOperationModel to: aMethodBuild
 OPUMLProfileGenerator >> addCommentFrom: aClassModel to: aClass [
 	aClassModel ownedComments ifEmpty: [ ^ self ].
 	aClass comment: aClassModel ownedComments first body
-]
-
-{ #category : 'generating - methods' }
-OPUMLProfileGenerator >> addDelegationMethodsFrom: aClassModel to: aClass [
-	self addAccessingDelegationMethodsFrom: aClassModel to: aClass.
-	self addOperationsDelegationMethodsFrom: aClassModel to: aClass
-]
-
-{ #category : 'generating - enums' }
-OPUMLProfileGenerator >> addEnumLiteral: anEnumLiteral to: aClass [
-
-	| builder prohibitedClassSideSelectors |
-	builder := CBMethodBuilder new.
-	builder selector: anEnumLiteral name.
-	anEnumLiteral ownedComments ifNotNil: [ :comments |
-		comments ifNotEmpty: [ builder addLine: '"' , (comments first body copyReplaceAll: '"' with: '""') , '"' ] ].
-	builder addLine: '^ #' , anEnumLiteral name.
-	aClass addMethod: (CBMethod new
-			 protocolName: 'accessing';
-			 source: builder source).
-	prohibitedClassSideSelectors := #( #package ).
-	(prohibitedClassSideSelectors includes: anEnumLiteral name) ifFalse: [
-			aClass addMetaMethod: (CBMethod new
-					 protocolName: 'accessing - enum';
-					 source: builder source) ]
-]
-
-{ #category : 'generating - methods' }
-OPUMLProfileGenerator >> addGeneralizationsFrom: aClassModel to: cls [
-
-	| sharedMethod directMethod |
-	sharedMethod := CBMethodBuilder new.
-	sharedMethod selector: 'initializeSharedGeneralizations'.
-	(self allSuperclassesOf: aClassModel) do: [ :each |
-			sharedMethod addLine: ('sharedGeneralizations at: #<1s> put: (<2s> newOnShared: sharedGeneralizations).'
-					 expandMacrosWith: each name
-					 with: (self classNameFor: each name)) ].
-	sharedMethod addLine: 'sharedGeneralizations at: #' , aClassModel name , ' put: self.'.
-	directMethod := CBMethodBuilder new.
-	directMethod selector: 'initializeDirectGeneralizations'.
-	directMethod addLine: 'directGeneralizations := {'.
-	directMethod addIndent.
-	aClassModel generalizations ifNotNil: [ :gen |
-			gen
-				reject: [ :each | each general name = 'Element' ]
-				thenDo: [ :each | directMethod addLine: 'sharedGeneralizations at: #' , each general name , '.' ] ].
-	directMethod removeIndent.
-	directMethod addLine: '}'.
-	cls compile: sharedMethod source trimBoth classified: 'initialization'.
-	cls compile: directMethod source trimBoth classified: 'initialization'
 ]
 
 { #category : 'generating - operations' }
@@ -198,70 +142,6 @@ OPUMLProfileGenerator >> allClassesInModel [
 ]
 
 { #category : 'retrieving' }
-OPUMLProfileGenerator >> allSuperclassesOf: aClassModel [
-	| generalizations |
-	generalizations := OrderedCollection new.
-	(self superclassLayersOf: aClassModel)
-		do: [ :layer | layer do: [ :each | generalizations addIfNotPresent: each ] ].
-	generalizations removeAllSuchThat: [ :each | each name = 'Element' ].
-	^ generalizations asArray
-]
-
-{ #category : 'utilities' }
-OPUMLProfileGenerator >> asPlural: aString [
-	(aString endsWith: 's')
-		ifTrue: [ ^ aString , 'es' ].
-	(aString endsWith: 'y')
-		ifTrue: [ ^ (aString withoutSuffix: 'y') , 'ies' ].
-	^ aString , 's'
-]
-
-{ #category : 'retrieving' }
-OPUMLProfileGenerator >> attributeNameFor: anAttributeModel [
-	| name |
-	name := anAttributeModel name.
-	"class is a prohibited method name (it accesses the class-side)"
-	name = 'class'
-		ifTrue: [ name := 'owningClass' ].
-	anAttributeModel isMultivalued
-		ifTrue: [ ^ (self asPlural: name) ].
-	^ name
-]
-
-{ #category : 'changes' }
-OPUMLProfileGenerator >> changes [
-	| changeSet |
-	changeSet := CBChangeSet new.
-	classes do: [ :each | changeSet addClass: each ].
-	^ changeSet refactoringChanges
-]
-
-{ #category : 'retrieving' }
-OPUMLProfileGenerator >> classNameFor: aString [
-	^ (self classPrefix , aString) asSymbol
-]
-
-{ #category : 'accessing' }
-OPUMLProfileGenerator >> classPrefix [
-	^ classPrefix
-]
-
-{ #category : 'accessing' }
-OPUMLProfileGenerator >> classPrefix: anObject [
-	classPrefix := anObject
-]
-
-{ #category : 'accessing' }
-OPUMLProfileGenerator >> classes [
-	^ classes
-]
-
-{ #category : 'accessing' }
-OPUMLProfileGenerator >> classes: anObject [
-	classes := anObject
-]
-
-{ #category : 'retrieving' }
 OPUMLProfileGenerator >> commentIn: anElement [
 	^ (anElement ownedComments isNil or: [ anElement ownedComments isEmpty ])
 		ifTrue: [ '' ]
@@ -298,17 +178,6 @@ OPUMLProfileGenerator >> createElementMeta [
 				 source: 'umlMetaClass
 	^ ' , classPrefix , 'ProfileFactory metaClassFor: self';
 				 protocolName: 'accessing').
-	^ cls
-]
-
-{ #category : 'generating - enums' }
-OPUMLProfileGenerator >> createEnumFrom: anEnumModel in: aCategoryName [
-
-	| cls |
-	cls := self ensureCreateClass: anEnumModel name in: aCategoryName.
-	cls parent: (self classNameFor: 'Enumeration').
-	self addCommentFrom: anEnumModel to: cls.
-	anEnumModel ownedLiterals ifNotNil: [ :literals | literals do: [ :each | self addEnumLiteral: each to: cls ] ].
 	^ cls
 ]
 
@@ -349,17 +218,10 @@ OPUMLProfileGenerator >> defaultValueFrom: aDefaultValue [
 		  ifFalse: [ rawValue ]
 ]
 
-{ #category : 'generating - classes' }
-OPUMLProfileGenerator >> ensureCreateClass: aName in: aTagName [
+{ #category : 'retrieving' }
+OPUMLProfileGenerator >> generalizationsOf: aClassModel [
 
-	^ classes at: aName ifAbsentPut: [
-			  CBClass
-				  name: (self classNameFor: aName)
-				  parent: (self parentFor: aName)
-				  package: self packageName
-				  tag: (aTagName = 'Unclassified'
-						   ifTrue: [ '' ]
-						   ifFalse: [ aTagName ]) ]
+	^ aClassModel generalizations
 ]
 
 { #category : 'generating' }
@@ -515,23 +377,15 @@ OPUMLProfileGenerator >> operationMethodBuilderFor: anOperationModel named: aSel
 ]
 
 { #category : 'retrieving' }
-OPUMLProfileGenerator >> operationNameFor: anOperationName [
-	| name |
-	name := anOperationName name.
-	"class is a prohibited method name (it accesses the class-side)"
-	name = 'class'
-		ifTrue: [ name := 'owningClass' ].
-	^ name
+OPUMLProfileGenerator >> ownedCommentsOf: anElement [
+
+	^ anElement ownedComments
 ]
 
-{ #category : 'accessing' }
-OPUMLProfileGenerator >> packageName [
-	^ packageName
-]
+{ #category : 'retrieving' }
+OPUMLProfileGenerator >> ownedLiteralsOf: anEnumModel [
 
-{ #category : 'accessing' }
-OPUMLProfileGenerator >> packageName: anObject [
-	packageName := anObject
+	^ anEnumModel ownedLiterals
 ]
 
 { #category : 'retrieving' }
@@ -541,13 +395,6 @@ OPUMLProfileGenerator >> parentFor: aClassName [
 	aClassName = 'ProfileFactory'
 		ifTrue: [ ^ 'OPUmlCustomProfile' ].
 	^ self classNameFor: 'Element'
-]
-
-{ #category : 'generating - operations' }
-OPUMLProfileGenerator >> prefixClassNamesInText: aString [
-	^ aString
-		copyWithRegex: '''%\w+%'''
-		matchesTranslatedUsing: [ :each | self classPrefix , (each copyFrom: 3 to: each size - 2) ]
 ]
 
 { #category : 'generating - attributes' }
@@ -575,33 +422,12 @@ OPUMLProfileGenerator >> setterMethodFor: anAttributeModel named: aName comment:
 	^ setter
 ]
 
-{ #category : 'accessing' }
-OPUMLProfileGenerator >> sourceModel [
-	^ sourceModel
-]
-
-{ #category : 'accessing' }
-OPUMLProfileGenerator >> sourceModel: anObject [
-	sourceModel := anObject
-]
-
 { #category : 'retrieving' }
-OPUMLProfileGenerator >> stubOperationNameFor: anOperationName [
-	^ (self operationNameFor: anOperationName) , 'Stub'
-]
+OPUMLProfileGenerator >> tagNameFor: aTagName [
 
-{ #category : 'retrieving' }
-OPUMLProfileGenerator >> superclassLayersOf: aClassModel [
-
-	| subclasses layers layer |
-	layers := OrderedCollection new.
-	subclasses := OrderedCollection with: aClassModel.
-	[ subclasses isNotEmpty ] whileTrue: [
-			layer := (subclasses select: [ :each | each generalizations isNotNil ]) flatCollect: [ :each |
-				         each generalizations collect: #general ].
-			layers add: layer asArray.
-			subclasses := layer ].
-	^ layers reversed asArray
+	^ aTagName = 'Unclassified'
+		  ifTrue: [ '' ]
+		  ifFalse: [ aTagName ]
 ]
 
 { #category : 'retrieving' }

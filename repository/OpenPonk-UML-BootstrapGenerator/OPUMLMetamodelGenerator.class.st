@@ -3,12 +3,8 @@ I am the core engine that consumes the bootstrap representation of the UML metam
 "
 Class {
 	#name : 'OPUMLMetamodelGenerator',
-	#superclass : 'Object',
+	#superclass : 'OPUMLAbstractModelGenerator',
 	#instVars : [
-		'classPrefix',
-		'packageName',
-		'sourceModel',
-		'classes',
 		'defaultValues',
 		'propertyResolver'
 	],
@@ -131,6 +127,26 @@ OPUMLMetamodelGenerator >> addCommentFrom: aClassModel to: aClass [
 	aClass comment: aClassModel ownedComment first body
 ]
 
+{ #category : 'generating - getters' }
+OPUMLMetamodelGenerator >> addCommentedGetterNamed: aSelector for: anAttributeModel body: aBodyString to: aClass [
+
+	| method |
+	method := CBMethod new
+		          protocolName: 'accessing';
+		          yourself.
+	method source: (String streamContents: [ :stream |
+				 stream << aSelector.
+				 stream cr.
+				 stream tab.
+				 stream << '"'.
+				 stream << (method asComment: (self commentIn: anAttributeModel)).
+				 stream << '"'.
+				 stream cr.
+				 stream tab.
+				 stream << aBodyString ]).
+	aClass addMethod: method
+]
+
 { #category : 'generating - attributes' }
 OPUMLMetamodelGenerator >> addConcreteAttribute: anAttributeModel to: aClass [
 
@@ -164,35 +180,16 @@ OPUMLMetamodelGenerator >> addConcreteAttribute: anAttributeModel to: aClass [
 					ifFalse: [ self addToOneLinkSetterFor: anAttributeModel to: aClass ] ]
 ]
 
-{ #category : 'generating - methods' }
-OPUMLMetamodelGenerator >> addDelegationMethodsFrom: aClassModel to: aClass [
-	self addAccessingDelegationMethodsFrom: aClassModel to: aClass.
-	self addOperationsDelegationMethodsFrom: aClassModel to: aClass
-]
-
-{ #category : 'generating - attributes' }
+{ #category : 'generating - getters' }
 OPUMLMetamodelGenerator >> addDerivedPlaceholderGetter: anAttributeModel to: aClass [
 
-	| name comment body method |
-	name := self attributeNameFor: anAttributeModel.
-	comment := self commentIn: anAttributeModel.
-	body := anAttributeModel isMultivalued
-		        ifTrue: [ '^ #(  )' ]
-		        ifFalse: [ '^ nil' ].
-	method := CBMethod new
-		          protocolName: 'accessing';
-		          yourself.
-	method source: (String streamContents: [ :stream |
-				 stream << name.
-				 stream cr.
-				 stream tab.
-				 stream << '"'.
-				 stream << (method asComment: comment).
-				 stream << '"'.
-				 stream cr.
-				 stream tab.
-				 stream << body ]).
-	aClass addMethod: method
+	self
+		addCommentedGetterNamed: (self attributeNameFor: anAttributeModel)
+		for: anAttributeModel
+		body: (anAttributeModel isMultivalued
+				 ifTrue: [ '^ #(  )' ]
+				 ifFalse: [ '^ nil' ])
+		to: aClass
 ]
 
 { #category : 'generating - methods' }
@@ -225,54 +222,6 @@ OPUMLMetamodelGenerator >> addDerivedUnionMethodsFrom: aClassModel to: aClass [
 
 	(self propertyResolver derivedUnionsFor: aClassModel) do: [ :eachUnion |
 		self addDerivedUnionMethodFor: eachUnion inClassModel: aClassModel to: aClass ]
-]
-
-{ #category : 'generating - enums' }
-OPUMLMetamodelGenerator >> addEnumLiteral: anEnumLiteral to: aClass [
-	| builder prohibitedClassSideSelectors |
-	builder := CBMethodBuilder new.
-	builder selector: anEnumLiteral name.
-	anEnumLiteral ownedComment
-		ifNotNil:
-			[ :comments | builder addLine: '"' , (comments first body copyReplaceAll: '"' with: '""') , '"' ].
-	builder addLine: '^ #' , anEnumLiteral name.
-	aClass
-		addMethod:
-			(CBMethod new
-				protocolName: 'accessing';
-				source: builder source).
-	prohibitedClassSideSelectors := #(package).
-	(prohibitedClassSideSelectors includes: anEnumLiteral name)
-		ifFalse: [ aClass
-				addMetaMethod:
-					(CBMethod new
-						protocolName: 'accessing - enum';
-						source: builder source) ]
-]
-
-{ #category : 'generating - methods' }
-OPUMLMetamodelGenerator >> addGeneralizationsFrom: aClassModel to: cls [
-
-	| sharedMethod directMethod |
-	sharedMethod := CBMethodBuilder new.
-	sharedMethod selector: 'initializeSharedGeneralizations'.
-	(self allSuperclassesOf: aClassModel) do: [ :each |
-			sharedMethod addLine: ('sharedGeneralizations at: #<1s> put: (<2s> newOnShared: sharedGeneralizations).'
-					 expandMacrosWith: each name
-					 with: (self classNameFor: each name)) ].
-	sharedMethod addLine: 'sharedGeneralizations at: #' , aClassModel name , ' put: self.'.
-	directMethod := CBMethodBuilder new.
-	directMethod selector: 'initializeDirectGeneralizations'.
-	directMethod addLine: 'directGeneralizations := {'.
-	directMethod addIndent.
-	aClassModel generalization ifNotNil: [ :gen |
-			gen
-				reject: [ :each | each general name = 'Element' ]
-				thenDo: [ :each | directMethod addLine: 'sharedGeneralizations at: #' , each general name , '.' ] ].
-	directMethod removeIndent.
-	directMethod addLine: '}'.
-	cls compile: sharedMethod source trimBoth classified: 'initialization'.
-	cls compile: directMethod source trimBoth classified: 'initialization'
 ]
 
 { #category : 'generating - attributes' }
@@ -318,27 +267,18 @@ OPUMLMetamodelGenerator >> addInverseIndexAttribute: anAttributeModel to: aClass
 	aClass addMethod: getterMethod
 ]
 
-{ #category : 'generating - attributes' }
+{ #category : 'generating - getters' }
 OPUMLMetamodelGenerator >> addNamespaceGetterFrom: anAttributeModel to: aClass [
 
-	| method |
-	method := CBMethod new
-		          protocolName: 'accessing';
-		          yourself.
-	method source: (String streamContents: [ :stream |
-				 stream << 'namespace'.
-				 stream cr.
-				 stream tab.
-				 stream << '"'.
-				 stream << (method asComment: (self commentIn: anAttributeModel)).
-				 stream << '"'.
-				 stream cr.
-				 stream tab.
-				 stream << 'self identity compositeOwnerIsNamespaceMember ifTrue: [ ^ self identity compositeOwner ].'.
-				 stream cr.
-				 stream tab.
-				 stream << '^ nil' ]).
-	aClass addMethod: method
+	self
+		addCommentedGetterNamed: 'namespace'
+		for: anAttributeModel
+		body: (String streamContents: [ :stream |
+					 stream << 'self identity compositeOwnerIsNamespaceMember ifTrue: [ ^ self identity compositeOwner ].'.
+					 stream cr.
+					 stream tab.
+					 stream << '^ nil' ])
+		to: aClass
 ]
 
 { #category : 'generating - operations' }
@@ -374,48 +314,22 @@ OPUMLMetamodelGenerator >> addOperationsDelegationMethodsFrom: aClassModel to: a
 					aClass addMethod: delegateMethod ] ]
 ]
 
-{ #category : 'generating - attributes' }
+{ #category : 'generating - getters' }
 OPUMLMetamodelGenerator >> addOwnerGetterFrom: anAttributeModel to: aClass [
 
-	| method |
-	method := CBMethod new
-		          protocolName: 'accessing';
-		          yourself.
-	method source: (String streamContents: [ :stream |
-				 stream << 'owner'.
-				 stream cr.
-				 stream tab.
-				 stream << '"'.
-				 stream << (method asComment: (self commentIn: anAttributeModel)).
-				 stream << '"'.
-				 stream cr.
-				 stream tab.
-				 stream << '^ self identity compositeOwner' ]).
-	aClass addMethod: method
+	self
+		addCommentedGetterNamed: 'owner'
+		for: anAttributeModel
+		body: '^ self identity compositeOwner'
+		to: aClass
 ]
 
 { #category : 'generating - operations' }
 OPUMLMetamodelGenerator >> addRealOperation: anOperationModel to: aClass [
-	| name comment methodBuilder |
-	name := self operationNameFor: anOperationModel.
-	comment := self commentIn: anOperationModel.
-	methodBuilder := CBMethodBuilder new selector: name.
-	methodBuilder addComment: comment.
-	methodBuilder addLine: ''.
-	anOperationModel precondition
-		ifNotNil: [ anOperationModel precondition
-				do: [ :pre | 
-					methodBuilder
-						addComment: pre name , ': {' , pre specification language first , '} ' , pre specification body first ] ].
-	anOperationModel bodyCondition
-		ifNotNil: [ :bodyCond | 
-			| spec |
-			spec := bodyCond specification.
-			spec body
-				withIndexDo: [ :each :i | methodBuilder addComment: '{' , (spec language at: i) , '} ' , each ] ].
-	methodBuilder addLine: ''.
-	methodBuilder
-		addLine: (self prefixClassNamesInText: anOperationModel method first body first).
+
+	| methodBuilder |
+	methodBuilder := self operationMethodBuilderFor: anOperationModel selector: (self operationNameFor: anOperationModel).
+	methodBuilder addLine: (self prefixClassNamesInText: anOperationModel method first body first).
 	aClass compile: methodBuilder source classified: 'operations'
 ]
 
@@ -475,27 +389,10 @@ OPUMLMetamodelGenerator >> addRedefinedAliasAttribute: anAttributeModel targetin
 { #category : 'generating - operations' }
 OPUMLMetamodelGenerator >> addStubOperation: anOperationModel to: aClass [
 
-	| name comment methodBuilder |
-	name := self stubOperationNameFor: anOperationModel.
-	comment := self commentIn: anOperationModel.
-	methodBuilder := CBMethodBuilder new selector: name.
-	methodBuilder addComment: comment.
-	methodBuilder addLine: ''.
-	anOperationModel precondition ifNotNil: [ 
-		anOperationModel precondition do: [ :pre | 
-			methodBuilder addComment:
-				pre name , ': {' , pre specification language first , '} '
-				, pre specification body first ] ].
-	anOperationModel bodyCondition ifNotNil: [ :bodyCond | 
-		| spec |
-		spec := bodyCond specification.
-		spec body withIndexDo: [ :each :i | 
-			methodBuilder addComment: '{' , (spec language at: i) , '} ' , each ] ].
-	methodBuilder addLine: ''.
+	| methodBuilder |
+	methodBuilder := self operationMethodBuilderFor: anOperationModel selector: (self stubOperationNameFor: anOperationModel).
 	methodBuilder addLine: 'self notYetImplemented'.
-	aClass
-		compile: methodBuilder source withInternalLineEndings
-		classified: 'operations - stubs'
+	aClass compile: methodBuilder source withInternalLineEndings classified: 'operations - stubs'
 ]
 
 { #category : 'generating - methods' }
@@ -647,37 +544,6 @@ OPUMLMetamodelGenerator >> allClassesInModel [
 		flatCollect: [ :pkg | pkg packagedElement select: [ :each | each isKindOf: BootUMLClass ] ]
 ]
 
-{ #category : 'retrieving' }
-OPUMLMetamodelGenerator >> allSuperclassesOf: aClassModel [
-	| generalizations |
-	generalizations := OrderedCollection new.
-	(self superclassLayersOf: aClassModel)
-		do: [ :layer | layer do: [ :each | generalizations addIfNotPresent: each ] ].
-	generalizations removeAllSuchThat: [ :each | each name = 'Element' ].
-	^ generalizations asArray
-]
-
-{ #category : 'utilities' }
-OPUMLMetamodelGenerator >> asPlural: aString [
-	(aString endsWith: 's')
-		ifTrue: [ ^ aString , 'es' ].
-	(aString endsWith: 'y')
-		ifTrue: [ ^ (aString withoutSuffix: 'y') , 'ies' ].
-	^ aString , 's'
-]
-
-{ #category : 'retrieving' }
-OPUMLMetamodelGenerator >> attributeNameFor: anAttributeModel [
-	| name |
-	name := anAttributeModel name.
-	"class is a prohibited method name (it accesses the class-side)"
-	name = 'class'
-		ifTrue: [ name := 'owningClass' ].
-	anAttributeModel isMultivalued
-		ifTrue: [ ^ (self asPlural: name) ].
-	^ name
-]
-
 { #category : 'generating' }
 OPUMLMetamodelGenerator >> buildClasses [
 
@@ -705,39 +571,6 @@ OPUMLMetamodelGenerator >> cbMethodFrom: aMethod [
 	^ CBMethod new
 		  source: (self prefixClassNamesInText: sourceCode);
 		  protocolName: aMethod protocolName
-]
-
-{ #category : 'changes' }
-OPUMLMetamodelGenerator >> changes [
-	| changeSet |
-	changeSet := CBChangeSet new.
-	classes do: [ :each | changeSet addClass: each ].
-	^ changeSet refactoringChanges
-]
-
-{ #category : 'retrieving' }
-OPUMLMetamodelGenerator >> classNameFor: aString [
-	^ (self classPrefix , aString) asSymbol
-]
-
-{ #category : 'accessing' }
-OPUMLMetamodelGenerator >> classPrefix [
-	^ classPrefix
-]
-
-{ #category : 'accessing' }
-OPUMLMetamodelGenerator >> classPrefix: anObject [
-	classPrefix := anObject
-]
-
-{ #category : 'accessing' }
-OPUMLMetamodelGenerator >> classes [
-	^ classes
-]
-
-{ #category : 'accessing' }
-OPUMLMetamodelGenerator >> classes: anObject [
-	classes := anObject
 ]
 
 { #category : 'retrieving' }
@@ -814,23 +647,6 @@ OPUMLMetamodelGenerator >> createElementMeta [
 	^ cls
 ]
 
-{ #category : 'generating - enums' }
-OPUMLMetamodelGenerator >> createEnumFrom: anEnumModel in: aCategoryName [
-	| cls |
-	cls := self ensureCreateClass: anEnumModel name in: aCategoryName.
-	cls parent: (self classNameFor: 'Enumeration').
-	self addCommentFrom: anEnumModel to: cls.
-	anEnumModel ownedLiteral ifNotNil: [ :lits | lits do: [ :each | self addEnumLiteral: each to: cls ] ].
-	^ cls
-]
-
-{ #category : 'generating - packages' }
-OPUMLMetamodelGenerator >> createTargetPackage [
-
-	(self packageOrganizer hasPackage: self packageName) ifFalse: [
-		self packageOrganizer addPackage: self packageName ]
-]
-
 { #category : 'retrieving' }
 OPUMLMetamodelGenerator >> defaultValueFrom: aDefaultValue [
 	(self isEnumValue: aDefaultValue)
@@ -884,15 +700,10 @@ OPUMLMetamodelGenerator >> derivedUnionMethodSourceFor: aDerivedUnion selector: 
 				  ifFalse: [ self writeSingleValuedDerivedUnionBodyFor: contributors on: stream ] ]
 ]
 
-{ #category : 'generating - classes' }
-OPUMLMetamodelGenerator >> ensureCreateClass: aName in: aTagName [
+{ #category : 'retrieving' }
+OPUMLMetamodelGenerator >> generalizationsOf: aClassModel [
 
-	^ classes at: aName ifAbsentPut: [
-			  CBClass
-				  name: (self classNameFor: aName)
-				  parent: (self parentFor: aName)
-				  package: self packageName
-				  tag: aTagName ]
+	^ aClassModel generalization
 ]
 
 { #category : 'generating' }
@@ -959,12 +770,6 @@ OPUMLMetamodelGenerator >> inheritedProtocolFor: aSelector startingAtClassNamed:
 				^ (liveSuperclass lookupSelector: aSelector) ifNotNil: [ :method | method protocolName asString ] ]
 ]
 
-{ #category : 'initialization' }
-OPUMLMetamodelGenerator >> initialize [
-	super initialize.
-	classes := Dictionary new
-]
-
 { #category : 'testing' }
 OPUMLMetamodelGenerator >> isDeprecatedModelAlias: aClassModel [
 
@@ -1021,24 +826,36 @@ OPUMLMetamodelGenerator >> metaTag [
 	^ 'Meta'
 ]
 
+{ #category : 'generating - operations' }
+OPUMLMetamodelGenerator >> operationMethodBuilderFor: anOperationModel selector: aSelector [
+
+	| methodBuilder |
+	methodBuilder := CBMethodBuilder new selector: aSelector.
+	methodBuilder addComment: (self commentIn: anOperationModel).
+	methodBuilder addLine: ''.
+	anOperationModel precondition ifNotNil: [ :preconditions |
+			preconditions do: [ :pre |
+					methodBuilder addComment: (String streamContents: [ :stream |
+							 stream << pre name << ': {' << pre specification language first << '} ' << pre specification body first ]) ] ].
+	anOperationModel bodyCondition ifNotNil: [ :bodyCond |
+			| spec |
+			spec := bodyCond specification.
+			spec body withIndexDo: [ :each :i |
+				methodBuilder addComment: (String streamContents: [ :stream | stream << '{' << (spec language at: i) << '} ' << each ]) ] ].
+	methodBuilder addLine: ''.
+	^ methodBuilder
+]
+
 { #category : 'retrieving' }
-OPUMLMetamodelGenerator >> operationNameFor: anOperationName [
-	| name |
-	name := anOperationName name.
-	"class is a prohibited method name (it accesses the class-side)"
-	name = 'class'
-		ifTrue: [ name := 'owningClass' ].
-	^ name
+OPUMLMetamodelGenerator >> ownedCommentsOf: anElement [
+
+	^ anElement ownedComment
 ]
 
-{ #category : 'accessing' }
-OPUMLMetamodelGenerator >> packageName [
-	^ packageName
-]
+{ #category : 'retrieving' }
+OPUMLMetamodelGenerator >> ownedLiteralsOf: anEnumModel [
 
-{ #category : 'accessing' }
-OPUMLMetamodelGenerator >> packageName: anObject [
-	packageName := anObject
+	^ anEnumModel ownedLiteral
 ]
 
 { #category : 'retrieving' }
@@ -1048,13 +865,6 @@ OPUMLMetamodelGenerator >> parentFor: aClassName [
 	aClassName = 'Element' ifTrue: [ ^ self classNameFor: 'MetaElement' ].
 	aClassName = 'Model' ifTrue: [ ^ self classNameFor: 'Package' ].
 	^ self classNameFor: 'Element'
-]
-
-{ #category : 'generating - operations' }
-OPUMLMetamodelGenerator >> prefixClassNamesInText: aString [
-	^ aString
-		copyWithRegex: '''%\w+%'''
-		matchesTranslatedUsing: [ :each | self classPrefix , (each copyFrom: 3 to: each size - 2) ]
 ]
 
 { #category : 'accessing' }
@@ -1080,34 +890,10 @@ OPUMLMetamodelGenerator >> reconcileSuperclassProtocols [
 ]
 
 { #category : 'accessing' }
-OPUMLMetamodelGenerator >> sourceModel [
-	^ sourceModel
-]
-
-{ #category : 'accessing' }
 OPUMLMetamodelGenerator >> sourceModel: anObject [
 
-	sourceModel := anObject.
+	super sourceModel: anObject.
 	propertyResolver := nil
-]
-
-{ #category : 'retrieving' }
-OPUMLMetamodelGenerator >> stubOperationNameFor: anOperationName [
-	^ (self operationNameFor: anOperationName) , 'Stub'
-]
-
-{ #category : 'retrieving' }
-OPUMLMetamodelGenerator >> superclassLayersOf: aClassModel [
-	| subclasses layers layer parents |
-	layers := OrderedCollection new.
-	subclasses := OrderedCollection with: aClassModel.
-	[ subclasses isNotEmpty ]
-		whileTrue: [ 
-			layer := (subclasses select: [ :each | each generalization isNotNil ])
-				flatCollect: [ :each | each generalization collect: #general ].
-			layers add: layer asArray.
-			subclasses := layer ].
-	^ layers reversed asArray
 ]
 
 { #category : 'generating' }

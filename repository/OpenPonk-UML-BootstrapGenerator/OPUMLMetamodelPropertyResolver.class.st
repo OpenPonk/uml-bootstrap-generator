@@ -38,12 +38,10 @@ OPUMLMetamodelPropertyResolver >> allVisiblePropertiesOf: aClassModel [
 	^ properties
 ]
 
-{ #category : 'accessing' }
+{ #category : 'private' }
 OPUMLMetamodelPropertyResolver >> asPlural: aString [
 
-	(aString endsWith: 's') ifTrue: [ ^ aString , 'es' ].
-	(aString endsWith: 'y') ifTrue: [ ^ (aString withoutSuffix: 'y') , 'ies' ].
-	^ aString , 's'
+	^ OPUMLAbstractCodeGenerator asPlural: aString
 ]
 
 { #category : 'testing' }

@@ -60,6 +60,17 @@ OPUMLProfileGeneratorTest >> setUp [
 	generator packageName: 'Generated-ProfileTest'
 ]
 
+{ #category : 'tests' }
+OPUMLProfileGeneratorTest >> testAbstractGeneratorHierarchyAndPluralization [
+
+	self assert: OPUMLAbstractCodeGenerator isAbstract description: 'Base code generator should be abstract'.
+	self assert: OPUMLAbstractModelGenerator isAbstract description: 'Base model generator should be abstract'.
+	self deny: OPUMLProfileGenerator isAbstract description: 'Profile generator should be concrete'.
+	self assert: (OPUMLAbstractCodeGenerator asPlural: 'class') equals: 'classes'.
+	self assert: (OPUMLAbstractCodeGenerator asPlural: 'property') equals: 'properties'.
+	self assert: (OPUMLAbstractCodeGenerator asPlural: 'element') equals: 'elements'
+]
+
 { #category : 'tests - generating - methods' }
 OPUMLProfileGeneratorTest >> testAddAccessingDelegationMethodsWithRedefinition [
 
