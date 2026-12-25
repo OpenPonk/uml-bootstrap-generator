@@ -33,12 +33,12 @@ OPUMLMetaGenPropertyTemplate >> isComposite [
 { #category : 'implementation' }
 OPUMLMetaGenPropertyTemplate >> isNavigable [
 
-	^ owningClass isNotNil or: [ association isNotNil and: [ association navigableOwnedEnds includes: self ] ]
+	^ owningClass isNotNil or: [ association isNotNil and: [ association navigableOwnedEnds includes: self identity ] ]
 ]
 
 { #category : 'implementation' }
 OPUMLMetaGenPropertyTemplate >> opposite [
 
 	(association isNotNil and: [ association memberEnds size = 2 ]) ifFalse: [ ^ nil ].
-	^ association memberEnds detect: [ :each | each ~= self ]
+	^ association memberEnds detect: [ :each | each ~= self identity ]
 ]

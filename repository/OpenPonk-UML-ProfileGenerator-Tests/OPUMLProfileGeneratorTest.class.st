@@ -548,6 +548,29 @@ OPUMLProfileGeneratorTest >> testCreateProfileFactory [
 ]
 
 { #category : 'tests - generating' }
+OPUMLProfileGeneratorTest >> testDefaultProfileUriPreservesExplicitUriAndFallsBackWhenMissing [
+
+	| profile |
+	profile := OPUMLProfile new
+		           name: 'Security Profile';
+		           URI: '  https://example.org/security/1.0  ';
+		           yourself.
+	generator sourceModel: profile.
+	self assert: generator defaultProfileUri equals: 'https://example.org/security/1.0'.
+
+	profile URI: '   '.
+	self assert: generator defaultProfileUri equals: 'https://openponk.org/profiles/SecurityProfile'.
+
+	profile name: '---'.
+	generator classPrefix: 'Sec'.
+	self assert: generator defaultProfileUri equals: 'https://openponk.org/profiles/Sec'.
+
+	profile name: nil.
+	generator classPrefix: ''.
+	self assert: generator defaultProfileUri equals: 'https://openponk.org/profiles/CustomProfile'
+]
+
+{ #category : 'tests - generating' }
 OPUMLProfileGeneratorTest >> testEnsureCreateClass [
 
 	| firstClass secondClass unclassifiedClass |
@@ -666,7 +689,7 @@ OPUMLProfileGeneratorTest >> testGenerateAllEnums [
 	self assertCollection: generator classes keys hasSameElements: #( 'ColorKind' ).
 	enumClass := generator classes at: 'ColorKind'.
 	self assert: enumClass name equals: #PTGColorKind.
-	self assert: enumClass parent equals: #PTGEnumeration.
+	self assert: enumClass parent equals: #OPUMLEnumeration.
 	self assert: enumClass packageName equals: 'Generated-ProfileTest'.
 	self assert: enumClass tag equals: 'Metamodel'.
 	self assertCollection: enumClass selectors hasSameElements: #( #red #package ).
@@ -677,6 +700,91 @@ OPUMLProfileGeneratorTest >> testGenerateAllEnums [
 	"Primary ""red"" color"
 	^ #red'.
 	self assertAllMethodsParseIn: enumClass
+]
+
+{ #category : 'tests - generating' }
+OPUMLProfileGeneratorTest >> testGenerateAllOnRealProfileWithExtensionEndFirstAndEnumeration [
+
+	| profile stereotype baseClass extension extensionEnd baseProperty enum literal realGenerator factoryClass factorySubclass createdProfile modelPackage modelXmi |
+	profile := OPUMLProfile new
+		           name: 'SecurityProfile';
+		           implementationPackage: 'Security-Profile';
+		           implementationPrefix: 'Sec';
+		           yourself.
+	stereotype := OPUMLStereotype new
+		              name: 'Secured';
+		              yourself.
+	baseClass := OPUMLClass new
+		             name: 'Component';
+		             yourself.
+	extension := OPUMLExtension new
+		             name: 'Secured_Component';
+		             yourself.
+	extensionEnd := OPUMLExtensionEnd new
+		                name: 'extension_Secured';
+		                type: stereotype;
+		                owningAssociation: extension;
+		                association: extension;
+		                yourself.
+	baseProperty := OPUMLProperty new
+		                name: 'base_Component';
+		                type: baseClass;
+		                owningClass: stereotype;
+		                association: extension;
+		                yourself.
+	extension memberEnds
+		add: extensionEnd;
+		add: baseProperty.
+	extension ownedEnd: extensionEnd.
+	enum := OPUMLEnumeration new
+		        name: 'SecurityLevel';
+		        yourself.
+	literal := OPUMLEnumerationLiteral new
+		           name: 'high';
+		           yourself.
+	enum ownedLiterals add: literal.
+	profile packagedElements
+		add: stereotype;
+		add: baseClass;
+		add: extension;
+		add: enum.
+
+	realGenerator := OPUMLProfileGenerator new
+		                 sourceModel: profile;
+		                 classPrefix: 'Sec';
+		                 packageName: 'Security-Profile';
+		                 yourself.
+	realGenerator generateAll.
+
+	self
+		assertCollection: ((realGenerator classes at: #OPUMLComponent) methods collect: #selector)
+		hasSameElements: #( #extension_Secured #extension_Secured: ).
+	self assert: (realGenerator classes at: 'SecurityLevel') parent equals: #OPUMLEnumeration.
+
+	factoryClass := realGenerator classes at: 'ProfileFactory'.
+	factorySubclass := OPUmlCustomProfile newAnonymousSubclass.
+	factorySubclass addInstVarNamed: #profile.
+	factoryClass methods do: [ :each | factorySubclass compile: each source ].
+
+	createdProfile := factorySubclass new createProfile.
+	self assert: createdProfile class identicalTo: OPUMLProfile.
+	self assert: createdProfile name equals: 'SecurityProfile'.
+	self assert: createdProfile implementationPackage equals: 'Security-Profile'.
+	self assert: createdProfile implementationPrefix equals: 'Sec'.
+	self assert: createdProfile URI equals: 'https://openponk.org/profiles/SecurityProfile'.
+	self assert: createdProfile ownedStereotype size equals: 1.
+	self assert: createdProfile ownedStereotype anyOne profile identicalTo: createdProfile.
+
+	modelPackage := OPUMLPackage new
+		                name: 'SystemModel';
+		                yourself.
+	modelPackage profileApplications add: (OPUMLProfileApplication new
+			 appliedProfile: createdProfile;
+			 yourself).
+	modelXmi := OPUMLXMIWriter toString: modelPackage.
+	self
+		assert: (modelXmi includesSubstring: 'https://openponk.org/profiles/SecurityProfile')
+		description: 'Exported XMI for a model applying the generated profile must contain its profile URI'
 ]
 
 { #category : 'tests - generating' }
@@ -788,6 +896,75 @@ OPUMLProfileGeneratorTest >> testGenerateExtensionMethodsMultipleOnSameMetaclass
 		hasSameElements:
 		#( #extension_FirstStereotype #extension_FirstStereotype: #extension_SecondStereotype #extension_SecondStereotype: ).
 	self assertAllMethodsParseIn: generatedClass
+]
+
+{ #category : 'tests - generating' }
+OPUMLProfileGeneratorTest >> testGenerateExtensionMethodsSignalsClearErrorsForInvalidExtensions [
+
+	| profile noEndExt noTargetExt noTargetEnd unknownExt unknownEnd unknownBase unknownClass |
+	noEndExt := OPUMLExtension new.
+	profile := OPUMLProfile new
+		           name: 'Broken';
+		           yourself.
+	profile packagedElements add: noEndExt.
+	generator sourceModel: profile.
+	self
+		should: [ generator generateExtensionMethods ]
+		raise: Error
+		whoseDescriptionIncludes: 'Extension "unnamed" has no ownedEnd.'
+		description: 'Unnamed extension missing ownedEnd must signal a descriptive error'.
+
+	noTargetExt := OPUMLExtension new
+		               name: 'BrokenNoTarget';
+		               yourself.
+	noTargetEnd := OPUMLExtensionEnd new
+		               name: 'extension_Broken';
+		               owningAssociation: noTargetExt;
+		               association: noTargetExt;
+		               yourself.
+	noTargetExt memberEnds add: noTargetEnd.
+	noTargetExt ownedEnd: noTargetEnd.
+	profile := OPUMLProfile new
+		           name: 'Broken';
+		           yourself.
+	profile packagedElements add: noTargetExt.
+	generator sourceModel: profile.
+	self
+		should: [ generator generateExtensionMethods ]
+		raise: Error
+		whoseDescriptionIncludes: 'has no target UML metaclass'
+		description: 'Extension without opposite metaclass end must signal a descriptive error'.
+
+	unknownClass := OPUMLClass new
+		                name: 'NonExistentMetaclass';
+		                yourself.
+	unknownExt := OPUMLExtension new
+		              name: 'BrokenUnknown';
+		              yourself.
+	unknownEnd := OPUMLExtensionEnd new
+		              name: 'extension_Broken';
+		              owningAssociation: unknownExt;
+		              association: unknownExt;
+		              yourself.
+	unknownBase := OPUMLProperty new
+		               name: 'base_NonExistentMetaclass';
+		               type: unknownClass;
+		               association: unknownExt;
+		               yourself.
+	unknownExt memberEnds
+		add: unknownEnd;
+		add: unknownBase.
+	unknownExt ownedEnd: unknownEnd.
+	profile := OPUMLProfile new
+		           name: 'Broken';
+		           yourself.
+	profile packagedElements add: unknownExt.
+	generator sourceModel: profile.
+	self
+		should: [ generator generateExtensionMethods ]
+		raise: Error
+		whoseDescriptionIncludes: 'unknown UML metaclass'
+		description: 'Extension targeting a non-UML metaclass name must signal a descriptive error'
 ]
 
 { #category : 'tests - utilities' }

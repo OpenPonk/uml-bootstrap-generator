@@ -611,6 +611,7 @@ OPUMLMetaGenTemplateTest >> testPropertyTemplate [
 
 	| propertyClass property otherProperty thirdProperty association generator isCompositeBody cbClass operation |
 	propertyClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenPropertyTemplate withAccessors: #( #owningClass #association ).
+	propertyClass compile: 'identity ^ self'.
 	property := propertyClass new.
 	otherProperty := propertyClass new.
 	thirdProperty := propertyClass new.
@@ -658,6 +659,31 @@ OPUMLMetaGenTemplateTest >> testPropertyTemplate [
 		             yourself.
 	generator addRealOperation: operation to: cbClass.
 	self assert: (OCParser parseMethod: (cbClass methodNamed: #isComposite) source) selector equals: #isComposite
+]
+
+{ #category : 'tests' }
+OPUMLMetaGenTemplateTest >> testPropertyTemplateDelegatedIdentity [
+
+	| propertyClass innerProperty outerIdentity otherEnd association |
+	propertyClass := self newAnonymousTemplateSubclassFor: OPUMLMetaGenPropertyTemplate withAccessors: #( #owningClass #association ).
+	propertyClass addInstVarNamed: #outerIdentity.
+	propertyClass compile: 'identity ^ outerIdentity'.
+	outerIdentity := OPUMLMetaGenTestDouble new.
+	otherEnd := OPUMLMetaGenTestDouble new.
+	innerProperty := propertyClass new.
+	innerProperty instVarNamed: #outerIdentity put: outerIdentity.
+	association := OPUMLMetaGenTestDouble new
+		               memberEnds: {
+				               outerIdentity.
+				               otherEnd };
+		               navigableOwnedEnds: { outerIdentity };
+		               yourself.
+	innerProperty association: association.
+
+	self assert: innerProperty opposite identicalTo: otherEnd.
+	self
+		assert: innerProperty isNavigable
+		description: 'Delegated Property slice whose outer identity is in navigableOwnedEnds must be navigable'
 ]
 
 { #category : 'tests' }

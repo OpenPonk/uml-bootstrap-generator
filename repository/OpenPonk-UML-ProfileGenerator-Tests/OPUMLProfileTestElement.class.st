@@ -31,12 +31,25 @@ Class {
 		'value',
 		'instance',
 		'isMultivalued',
-		'allAttributes'
+		'allAttributes',
+		'uri'
 	],
 	#category : 'OpenPonk-UML-ProfileGenerator-Tests-Profile-Generator',
 	#package : 'OpenPonk-UML-ProfileGenerator-Tests',
 	#tag : 'Profile-Generator'
 }
+
+{ #category : 'accessing' }
+OPUMLProfileTestElement >> URI [
+
+	^ uri
+]
+
+{ #category : 'accessing' }
+OPUMLProfileTestElement >> URI: aUriString [
+
+	uri := aUriString
+]
 
 { #category : 'accessing' }
 OPUMLProfileTestElement >> allAttributes [

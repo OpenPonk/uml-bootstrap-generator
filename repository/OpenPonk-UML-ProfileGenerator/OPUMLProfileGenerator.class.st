@@ -142,6 +142,14 @@ OPUMLProfileGenerator >> allClassesInModel [
 ]
 
 { #category : 'retrieving' }
+OPUMLProfileGenerator >> asciiAlphanumericCharactersFrom: aString [
+
+	aString ifNil: [ ^ '' ].
+	^ aString select: [ :character |
+		  (character between: $A and: $Z) or: [ (character between: $a and: $z) or: [ character between: $0 and: $9 ] ] ]
+]
+
+{ #category : 'retrieving' }
 OPUMLProfileGenerator >> commentIn: anElement [
 	^ (anElement ownedComments isNil or: [ anElement ownedComments isEmpty ])
 		ifTrue: [ '' ]
@@ -186,23 +194,62 @@ OPUMLProfileGenerator >> createProfileFactory [
 
 	| cls |
 	cls := self ensureCreateClass: 'ProfileFactory' in: 'Model'.
-	cls comment: 'I am a class representing the ' , classPrefix , ' profile itself.'.
+	cls comment: (String streamContents: [ :stream |
+				 stream << 'I am a class representing the '.
+				 stream << classPrefix.
+				 stream << ' profile itself.' ]).
 	cls addInstVarNamed: 'profile'.
 	cls
 		addMethod: (CBMethod new
-				 source: 'createProfile
-	profile ifNotNil: [ ^ profile ].
-	profile := OPUMLXMIReader readFrom: self xmi readStream.
-	profile implementationPackage: ' , self packageName printString , ';
-		implementationPrefix: ' , classPrefix printString , '.
-	profile ownedStereotype do: [ :each | each profile: profile ].
-	^ profile';
+				 source: self createProfileMethodSource;
 				 protocolName: 'accessing');
 		addMethod: (CBMethod new
-				 source: 'xmi
-	^ ' , self xmiString printString;
+				 source: (String streamContents: [ :stream |
+								  stream << 'xmi'.
+								  stream cr.
+								  stream << '	^ '.
+								  stream print: self xmiString ]);
 				 protocolName: 'accessing').
 	^ cls
+]
+
+{ #category : 'generating - classes' }
+OPUMLProfileGenerator >> createProfileMethodSource [
+
+	^ String streamContents: [ :stream |
+			  stream << 'createProfile'.
+			  stream cr.
+			  stream << '	profile ifNotNil: [ ^ profile ].'.
+			  stream cr.
+			  stream << '	profile := OPUMLXMIReader readFrom: self xmi readStream.'.
+			  stream cr.
+			  stream << '	profile'.
+			  stream cr.
+			  stream << '		implementationPackage: '.
+			  stream print: self packageName.
+			  stream << ';'.
+			  stream cr.
+			  stream << '		implementationPrefix: '.
+			  stream print: classPrefix.
+			  stream << ';'.
+			  stream cr.
+			  stream << '		URI: '.
+			  stream print: self defaultProfileUri.
+			  stream << '.'.
+			  stream cr.
+			  stream << '	^ profile' ]
+]
+
+{ #category : 'retrieving' }
+OPUMLProfileGenerator >> defaultProfileUri [
+
+	| existingUri fallbackSegment |
+	existingUri := self sourceModel URI.
+	(existingUri isNotNil and: [ existingUri trimBoth isNotEmpty ]) ifTrue: [ ^ existingUri trimBoth ].
+	fallbackSegment := self asciiAlphanumericCharactersFrom: self sourceModel name.
+	fallbackSegment ifEmpty: [ fallbackSegment := self asciiAlphanumericCharactersFrom: self classPrefix ].
+	fallbackSegment ifEmpty: [ fallbackSegment := 'CustomProfile' ].
+	^ 'https://openponk.org/profiles/' , fallbackSegment
 ]
 
 { #category : 'retrieving' }
@@ -216,6 +263,12 @@ OPUMLProfileGenerator >> defaultValueFrom: aDefaultValue [
 	^ rawValue isString
 		  ifTrue: [ rawValue printString ]
 		  ifFalse: [ rawValue ]
+]
+
+{ #category : 'retrieving' }
+OPUMLProfileGenerator >> enumParentClassName [
+
+	^ #OPUMLEnumeration
 ]
 
 { #category : 'retrieving' }
@@ -260,15 +313,19 @@ OPUMLProfileGenerator >> generateAllEnums [
 { #category : 'generating' }
 OPUMLProfileGenerator >> generateExtensionMethods [
 
-	| extensions metaClass cls extensionGetter extensionSetter |
+	| extensions extensionProtocol |
 	extensions := self sourceModel packagedElements select: [ :each | each oclIsKindOf: #Extension ].
+	extensionProtocol := '*' , self sourceModel implementationPackage.
 	extensions do: [ :ext |
-			metaClass := self class environment at: ('OPUML' , ext ownedEnd opposite type name) asSymbol.
+			| metaClass extensionEnd baseEnd cls extensionGetter extensionSetter |
+			metaClass := self metaclassForExtension: ext.
+			extensionEnd := ext ownedEnd.
+			baseEnd := extensionEnd opposite.
 			cls := classes at: metaClass name ifAbsentPut: [ CBClass fromClass: metaClass ].
 			extensionGetter := CBMethod new
 				                   source: ('<1s>
-		^ self tagAt: #<1s> ifAbsent: [ nil ]' expandMacrosWith: ext ownedEnd name);
-				                   protocolName: '*' , self sourceModel implementationPackage.
+		^ self tagAt: #<1s> ifAbsent: [ nil ]' expandMacrosWith: extensionEnd name);
+				                   protocolName: extensionProtocol.
 			extensionSetter := CBMethod new
 				                   source: ('<1s>: a<2s>
 	| old<2s> |
@@ -279,8 +336,8 @@ OPUMLProfileGenerator >> generateExtensionMethods [
 		thisSelector: #<1s>
 		otherSelector: #<3s>
 		updateFrom: old<2s>
-		to: a<2s>' expandMacrosWith: ext ownedEnd name with: ext ownedEnd type name with: ext ownedEnd opposite name);
-				                   protocolName: '*' , self sourceModel implementationPackage.
+		to: a<2s>' expandMacrosWith: extensionEnd name with: extensionEnd type name with: baseEnd name);
+				                   protocolName: extensionProtocol.
 			cls addMethod: extensionGetter.
 			cls addMethod: extensionSetter ]
 ]
@@ -361,6 +418,24 @@ OPUMLProfileGenerator >> linkSetterSourceFor: aName argument: anArgument comment
 			  (#argument -> anArgument).
 			  (#comment -> aComment).
 			  (#otherAttribute -> (self attributeNameFor: anOppositeEnd)) } asDictionary
+]
+
+{ #category : 'retrieving' }
+OPUMLProfileGenerator >> metaclassForExtension: anExtension [
+
+	| extensionName extensionEnd baseEnd baseTypeName metaClassName |
+	extensionName := anExtension name ifNil: [ 'unnamed' ].
+	extensionEnd := anExtension ownedEnd.
+	extensionEnd ifNil: [ self error: ('Extension "{1}" has no ownedEnd.' format: { extensionName }) ].
+	baseEnd := extensionEnd opposite.
+	baseTypeName := (baseEnd ifNotNil: [ baseEnd type ifNotNil: [ :targetType | targetType name ] ]) ifNil: [ '' ].
+	baseTypeName ifEmpty: [ self error: ('Extension "{1}" has no target UML metaclass.' format: { extensionName }) ].
+	metaClassName := ('OPUML' , baseTypeName) asSymbol.
+	^ self class environment at: metaClassName ifAbsent: [
+			  self error: ('Extension "{1}" targets unknown UML metaclass "{2}" ({3} not found).' format: {
+						   extensionName.
+						   baseTypeName.
+						   metaClassName }) ]
 ]
 
 { #category : 'generating - operations' }

@@ -113,10 +113,16 @@ OPUMLAbstractModelGenerator >> createEnumFrom: anEnumModel in: aCategoryName [
 
 	| cls |
 	cls := self ensureCreateClass: anEnumModel name in: aCategoryName.
-	cls parent: (self classNameFor: 'Enumeration').
+	cls parent: self enumParentClassName.
 	self addCommentFrom: anEnumModel to: cls.
 	(self ownedLiteralsOf: anEnumModel) ifNotNil: [ :literals | literals do: [ :each | self addEnumLiteral: each to: cls ] ].
 	^ cls
+]
+
+{ #category : 'retrieving' }
+OPUMLAbstractModelGenerator >> enumParentClassName [
+
+	^ self classNameFor: 'Enumeration'
 ]
 
 { #category : 'retrieving' }
