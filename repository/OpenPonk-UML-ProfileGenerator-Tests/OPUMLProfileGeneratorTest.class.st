@@ -856,6 +856,76 @@ OPUMLProfileGeneratorTest >> testGenerateExtensionMethods [
 ]
 
 { #category : 'tests - generating' }
+OPUMLProfileGeneratorTest >> testGenerateExtensionMethodsFallsBackToProfilePackageAndSkipsEmptyExtensions [
+
+	| emptyProfile profile stereotype baseClass extension extensionEnd baseProperty profileGenerator generatedClass |
+	emptyProfile := OPUMLProfile new
+		                name: 'EmptyProfile';
+		                yourself.
+	profileGenerator := OPUMLProfileGenerator new
+		                    sourceModel: emptyProfile;
+		                    classPrefix: 'Emp';
+		                    yourself.
+	profileGenerator generateExtensionMethods.
+	self assertEmpty: profileGenerator classes.
+
+	profile := OPUMLProfile new
+		           name: 'FallbackProfile';
+		           implementationPackage: 'Fallback-Profile';
+		           yourself.
+	stereotype := OPUMLStereotype new
+		              name: 'Tagged';
+		              yourself.
+	baseClass := OPUMLClass new
+		             name: 'Class';
+		             yourself.
+	extension := OPUMLExtension new
+		             name: 'Tagged_Class';
+		             yourself.
+	extensionEnd := OPUMLExtensionEnd new
+		                name: 'extension_Tagged';
+		                type: stereotype;
+		                owningAssociation: extension;
+		                association: extension;
+		                yourself.
+	baseProperty := OPUMLProperty new
+		                name: 'base_Class';
+		                type: baseClass;
+		                owningClass: stereotype;
+		                association: extension;
+		                yourself.
+	extension memberEnds
+		add: extensionEnd;
+		add: baseProperty.
+	extension ownedEnd: extensionEnd.
+	profile packagedElements
+		add: stereotype;
+		add: baseClass;
+		add: extension.
+
+	profileGenerator := OPUMLProfileGenerator new
+		                    sourceModel: profile;
+		                    classPrefix: 'Fbk';
+		                    packageName: '   ';
+		                    yourself.
+	profileGenerator generateExtensionMethods.
+
+	generatedClass := profileGenerator classes at: #OPUMLClass.
+	self assert: (generatedClass methodNamed: #extension_Tagged) protocolName equals: '*Fallback-Profile'.
+	self assert: (generatedClass methodNamed: #extension_Tagged:) protocolName equals: '*Fallback-Profile'.
+
+	profileGenerator := OPUMLProfileGenerator new
+		                    sourceModel: profile;
+		                    classPrefix: 'Fbk';
+		                    yourself.
+	profileGenerator generateExtensionMethods.
+
+	generatedClass := profileGenerator classes at: #OPUMLClass.
+	self assert: (generatedClass methodNamed: #extension_Tagged) protocolName equals: '*Fallback-Profile'.
+	self assert: (generatedClass methodNamed: #extension_Tagged:) protocolName equals: '*Fallback-Profile'
+]
+
+{ #category : 'tests - generating' }
 OPUMLProfileGeneratorTest >> testGenerateExtensionMethodsMultipleOnSameMetaclass [
 
 	| stereotypeOne stereotypeTwo metaclassElement oppositeOne oppositeTwo endOne endTwo extOne extTwo profile generatedClass |
@@ -965,6 +1035,67 @@ OPUMLProfileGeneratorTest >> testGenerateExtensionMethodsSignalsClearErrorsForIn
 		raise: Error
 		whoseDescriptionIncludes: 'unknown UML metaclass'
 		description: 'Extension targeting a non-UML metaclass name must signal a descriptive error'
+]
+
+{ #category : 'tests - generating' }
+OPUMLProfileGeneratorTest >> testGenerateExtensionMethodsUsesGeneratorPackageNameOverProfileMetadata [
+
+	| profile stereotype baseClass extension extensionEnd baseProperty profileGenerator generatedClass |
+	profile := OPUMLProfile new
+		           name: 'SecurityProfile';
+		           yourself.
+	stereotype := OPUMLStereotype new
+		              name: 'Secured';
+		              yourself.
+	baseClass := OPUMLClass new
+		             name: 'Component';
+		             yourself.
+	extension := OPUMLExtension new
+		             name: 'Secured_Component';
+		             yourself.
+	extensionEnd := OPUMLExtensionEnd new
+		                name: 'extension_Secured';
+		                type: stereotype;
+		                owningAssociation: extension;
+		                association: extension;
+		                yourself.
+	baseProperty := OPUMLProperty new
+		                name: 'base_Component';
+		                type: baseClass;
+		                owningClass: stereotype;
+		                association: extension;
+		                yourself.
+	extension memberEnds
+		add: extensionEnd;
+		add: baseProperty.
+	extension ownedEnd: extensionEnd.
+	profile packagedElements
+		add: stereotype;
+		add: baseClass;
+		add: extension.
+
+	profileGenerator := OPUMLProfileGenerator new
+		                    sourceModel: profile;
+		                    classPrefix: 'Sec';
+		                    packageName: 'Security-Profile';
+		                    yourself.
+	profileGenerator generateExtensionMethods.
+
+	generatedClass := profileGenerator classes at: #OPUMLComponent.
+	self assert: (generatedClass methodNamed: #extension_Secured) protocolName equals: '*Security-Profile'.
+	self assert: (generatedClass methodNamed: #extension_Secured:) protocolName equals: '*Security-Profile'.
+
+	profile implementationPackage: 'Metamodel'.
+	profileGenerator := OPUMLProfileGenerator new
+		                    sourceModel: profile;
+		                    classPrefix: 'Sec';
+		                    packageName: 'Security-Profile';
+		                    yourself.
+	profileGenerator generateExtensionMethods.
+
+	generatedClass := profileGenerator classes at: #OPUMLComponent.
+	self assert: (generatedClass methodNamed: #extension_Secured) protocolName equals: '*Security-Profile'.
+	self assert: (generatedClass methodNamed: #extension_Secured:) protocolName equals: '*Security-Profile'
 ]
 
 { #category : 'tests - utilities' }

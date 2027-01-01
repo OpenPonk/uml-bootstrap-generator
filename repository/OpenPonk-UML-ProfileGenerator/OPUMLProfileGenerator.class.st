@@ -272,6 +272,14 @@ OPUMLProfileGenerator >> enumParentClassName [
 ]
 
 { #category : 'retrieving' }
+OPUMLProfileGenerator >> extensionPackageName [
+
+	self packageName ifNotNil: [ :configuredPackageName |
+		configuredPackageName trimBoth ifNotEmpty: [ :trimmedPackageName | ^ trimmedPackageName ] ].
+	^ self sourceModel implementationPackage
+]
+
+{ #category : 'retrieving' }
 OPUMLProfileGenerator >> generalizationsOf: aClassModel [
 
 	^ aClassModel generalizations
@@ -313,15 +321,19 @@ OPUMLProfileGenerator >> generateAllEnums [
 { #category : 'generating' }
 OPUMLProfileGenerator >> generateExtensionMethods [
 
-	| extensions extensionProtocol |
-	extensions := self sourceModel packagedElements select: [ :each | each oclIsKindOf: #Extension ].
-	extensionProtocol := '*' , self sourceModel implementationPackage.
-	extensions do: [ :ext |
-			| metaClass extensionEnd baseEnd cls extensionGetter extensionSetter |
-			metaClass := self metaclassForExtension: ext.
-			extensionEnd := ext ownedEnd.
+	| resolvedExtensions extensionProtocol |
+	resolvedExtensions := self sourceModel packagedElements
+		                      select: [ :each | each oclIsKindOf: #Extension ]
+		                      thenCollect: [ :extension | extension -> (self metaclassForExtension: extension) ].
+	resolvedExtensions ifEmpty: [ ^ self ].
+	extensionProtocol := '*' , self extensionPackageName.
+	resolvedExtensions do: [ :extensionAssociation |
+			| extension metaClass extensionEnd baseEnd targetClass extensionGetter extensionSetter |
+			extension := extensionAssociation key.
+			metaClass := extensionAssociation value.
+			extensionEnd := extension ownedEnd.
 			baseEnd := extensionEnd opposite.
-			cls := classes at: metaClass name ifAbsentPut: [ CBClass fromClass: metaClass ].
+			targetClass := classes at: metaClass name ifAbsentPut: [ CBClass fromClass: metaClass ].
 			extensionGetter := CBMethod new
 				                   source: ('<1s>
 		^ self tagAt: #<1s> ifAbsent: [ nil ]' expandMacrosWith: extensionEnd name);
@@ -338,8 +350,8 @@ OPUMLProfileGenerator >> generateExtensionMethods [
 		updateFrom: old<2s>
 		to: a<2s>' expandMacrosWith: extensionEnd name with: extensionEnd type name with: baseEnd name);
 				                   protocolName: extensionProtocol.
-			cls addMethod: extensionGetter.
-			cls addMethod: extensionSetter ]
+			targetClass addMethod: extensionGetter.
+			targetClass addMethod: extensionSetter ]
 ]
 
 { #category : 'generating - attributes' }

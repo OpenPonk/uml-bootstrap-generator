@@ -15,8 +15,11 @@ BaselineOfOpenPonkUMLBootstrapGenerator >> baseline: spec [
 	spec for: #common do: [
 			spec baseline: 'OpenPonkXMI' with: [ spec repository: 'github://OpenPonk/xmi' ].
 			spec baseline: 'OpenPonkUMLXMI' with: [ spec repository: 'github://OpenPonk/uml-xmi' ].
+			spec baseline: 'OpenPonkUMLProfiles' with: [ spec repository: 'github://OpenPonk/uml-profiles' ].
 			spec baseline: 'ChangesBuilder' with: [ spec repository: 'github://OpenPonk/pharo-changes-builder' ].
-			spec package: 'OpenPonk-UML-ProfileGenerator' with: [ spec requires: #( 'ChangesBuilder' 'OpenPonkUMLXMI' ) ].
+			spec
+				package: 'OpenPonk-UML-ProfileGenerator'
+				with: [ spec requires: #( 'ChangesBuilder' 'OpenPonkUMLXMI' 'OpenPonkUMLProfiles' ) ].
 			spec package: 'OpenPonk-UML-ProfileGenerator-Tests' with: [ spec requires: #( 'OpenPonk-UML-ProfileGenerator' ) ].
 			spec package: 'OpenPonk-UML-Bootstrap'.
 			spec
